@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShikaArt</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2222%22%20fill%3D%22%2313233a%22/%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2252%22%20r%3D%2230%22%20fill%3D%22none%22%20stroke%3D%22%23d8d3cc%22%20stroke-width%3D%2214%22/%3E%3Cellipse%20cx%3D%2241%22%20cy%3D%2247%22%20rx%3D%2214%22%20ry%3D%2216%22%20fill%3D%22%233fae6a%22/%3E%3Cellipse%20cx%3D%2259%22%20cy%3D%2245%22%20rx%3D%2214%22%20ry%3D%2212%22%20fill%3D%22%23e6a23c%22/%3E%3Cellipse%20cx%3D%2253%22%20cy%3D%2261%22%20rx%3D%2214%22%20ry%3D%2211%22%20fill%3D%22%233b82c4%22/%3E%3C/svg%3E">
+<meta name="theme-color" content="#14161b">
+<style>
+:root { --bg: #14161b; --panel: #1c1f26; --line: #2c313b; --text: #e8eaee; --sub: #9aa2b1; --acc: #5aa9ff; --field: #0f1115; --sw: 300px; }
+/* the panels are dark as in ShikaMol and ShikaPlot; the drawing stays on white, as it will be printed */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif; color: var(--text); background: var(--bg); height: 100vh; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 15px; margin: 0 8px 0 0; }
+header .name { color: var(--sub); margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30vw; }
+button, select, input { font: inherit; }
+button { padding: 4px 10px; border: 1px solid var(--line); background: #262b34; color: var(--text); border-radius: 6px; cursor: pointer; }
+button:hover { border-color: var(--acc); }
+button.pri { background: var(--acc); color: #04121f; border-color: var(--acc); font-weight: 600; }
+button.on { border-color: var(--acc); background: #5aa9ff26; }
+button:disabled { opacity: .5; cursor: default; }
+select, input[type=text], input[type=number] { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; }
+input[type=checkbox], input[type=range] { accent-color: var(--acc); }
+input[type=color] { width: 30px; height: 22px; padding: 0; border: 1px solid var(--line); background: none; border-radius: 4px; }
+main { flex: 1; display: flex; min-height: 0; }
+aside { width: var(--sw); flex: none; overflow: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 6px 10px 20px; }
+aside details { border-bottom: 1px solid var(--line); padding: 6px 0; }
+aside summary { font-weight: 600; cursor: pointer; }
+.r { display: flex; align-items: center; gap: 6px; margin: 5px 0; flex-wrap: wrap; }
+.r > span.l { width: 78px; color: var(--sub); flex: none; }
+.r input[type=range] { flex: 1; min-width: 80px; }
+.hint { color: var(--sub); font-size: 12px; margin: 4px 0; }
+.presets button { flex: 1; padding: 4px 2px; }
+#chains .c { display: flex; align-items: center; gap: 5px; margin: 3px 0; }
+#chains .c input[type=text] { width: 78px; }
+#chains .c .id { width: 34px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chains .ent { color: var(--sub); font-size: 12px; margin-top: 6px; }
+#view { flex: 1; position: relative; background: #fff; overflow: hidden; touch-action: none; }
+#view svg { width: 100%; height: 100%; display: block; cursor: grab; }
+#view svg.drag { cursor: grabbing; }
+#view svg text { cursor: move; user-select: none; }
+#prev { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8a909a; text-align: center; padding: 20px; }
+#status { padding: 3px 12px; background: var(--panel); border-top: 1px solid var(--line); color: var(--sub); min-height: 24px; }
+#status.err { color: #ff8a80; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ShikaArt</h1>
+  <input id="pdbId" type="text" size="6" placeholder="PDB ID">
+  <button id="bLoad" class="pri"></button>
+  <button id="bFile"></button>
+  <input id="file" type="file" hidden accept=".pdb,.cif,.mmcif,.ent,.gz,.bcif">
+  <span class="name" id="name"></span>
+  <button id="b3d"></button>
+  <button id="bSvg"></button>
+  <button id="bPng"></button>
+  <button id="bLang"></button>
+</header>
+<main>
+  <aside id="side"></aside>
+  <div id="view"><canvas id="prev" hidden></canvas><div id="empty"></div></div>
+</main>
+<div id="status"></div>
+<script src="../shikamol/ngl.js"></script>
+<script>if (!window.NGL) document.write('<script src="https://unpkg.com/ngl@2.3.1/dist/ngl.js"><\/script>');</script>
+<script>
+'use strict';
+/* ---------- language ---------- */
+// The language follows ShikaMol's setting, shared through localStorage on strb-sho7.github.io.
+let EN = (() => { try { return localStorage.getItem('pdv_lang') === 'en'; } catch (e) { return false; } })();
+const L = (ja, en) => EN ? en : ja;
+const $ = id => document.getElementById(id);
+function status(msg, err) { const s = $('status'); s.textContent = msg; s.className = err ? 'err' : ''; }
+
+/* ---------- state ----------
+   M: the molecule as read (chains with atoms, CA traces, nucleotides; derived duplex axes).
+   S: the settings of the figure, saved per structure name. */
+let M = null;
+const DEF = { sigma: 1.2, shade: 'auto', tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20,
+  side: true, labels: true, fs: 5.5, lw: 0.8, R: null, ch: {}, lab: {} };
+let S = JSON.parse(JSON.stringify(DEF));
+const PRESETS = [[1.2, L('① 塊', '① Blob')], [5, L('③ イラスト', '③ Illustration')], [10, L('⑤ 模式図', '⑤ Schematic')]];
+// One hue per kind of molecule (entity); copies of it get darker and lighter shades of that hue.
+const HUES = ['#3b82c4', '#3fae6a', '#e6a23c', '#d9577a', '#8a6fd1', '#36b3ad', '#c9733d', '#7f9a2e', '#b65bb0', '#5b6fd9'];
+
+/* ---------- small helpers ---------- */
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function rgbHex(c) { return '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join(''); }
+function mix(h, to, t) { const a = hexRgb(h), b = hexRgb(to); return rgbHex(a.map((v, i) => v + (b[i] - v) * t)); }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Eigenvectors of a symmetric 3x3 matrix (Jacobi); columns sorted by decreasing eigenvalue.
+function eig3(A) {
+  const a = A.map(r => r.slice()), v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let it = 0; it < 50; it++) {
+    let p = 0, q = 1;
+    if (Math.abs(a[0][2]) > Math.abs(a[p][q])) { p = 0; q = 2; }
+    if (Math.abs(a[1][2]) > Math.abs(a[p][q])) { p = 1; q = 2; }
+    if (Math.abs(a[p][q]) < 1e-12) break;
+    const th = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+    const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+    for (let k = 0; k < 3; k++) { const akp = a[k][p], akq = a[k][q]; a[k][p] = c * akp - s * akq; a[k][q] = s * akp + c * akq; }
+    for (let k = 0; k < 3; k++) { const apk = a[p][k], aqk = a[q][k]; a[p][k] = c * apk - s * aqk; a[q][k] = s * apk + c * aqk; }
+    for (let k = 0; k < 3; k++) { const vkp = v[k][p], vkq = v[k][q]; v[k][p] = c * vkp - s * vkq; v[k][q] = s * vkp + c * vkq; }
+  }
+  return [0, 1, 2].map(i => ({ val: a[i][i], vec: [v[0][i], v[1][i], v[2][i]] })).sort((x, y) => y.val - x.val);
+}
+
+/* ---------- reading a structure ---------- */
+async function readStructure(src, name) {
+  status(L('読み込み中…', 'Loading…'));
+  const ext = typeof src === 'string' ? 'cif' : (/\.(cif|mmcif)(\.gz)?$/i.test(src.name) ? 'cif' : /\.bcif$/i.test(src.name) ? 'bcif' : 'pdb');
+  const st = await NGL.autoLoad(src, { ext, compressed: typeof src !== 'string' && /\.gz$/i.test(src.name) ? 'gz' : false });
+  const chains = new Map();
+  st.eachAtom(a => {
+    if (a.isWater() || a.element === 'H' || a.element === 'D') return;
+    const prot = a.isProtein(), nuc = a.isNucleic();
+    if (!prot && !nuc) return;  // ligands and ions are left out for now
+    const key = a.chainname;
+    let c = chains.get(key);
+    if (!c) { c = { id: key, kind: prot ? 'prot' : 'na', xyz: [], res: [], resKey: new Map(), seq: [] }; chains.set(key, c); }
+    let r = c.resKey.get(a.resno + (a.inscode || ''));
+    if (!r) { r = { n: a.resno, rn: a.resname, atoms: [], at: {} }; c.resKey.set(a.resno + (a.inscode || ''), r); c.res.push(r); c.seq.push(a.resname); }
+    const i = c.xyz.length / 3;
+    c.xyz.push(a.x, a.y, a.z); r.atoms.push(i); r.at[a.atomname] = [a.x, a.y, a.z];
+  }, new NGL.Selection('/0'));
+  const list = [...chains.values()].filter(c => c.res.length >= 2);
+  if (!list.length) throw new Error(L('タンパク質も核酸も見つかりません', 'No protein or nucleic acid found'));
+  for (const c of list) { c.xyz = Float64Array.from(c.xyz); delete c.resKey; }
+  // Copies of one molecule: the same residue names at >= 90% of the residue numbers both chains have,
+  // over at least half of the shorter chain. Exact sequences would split copies whose disordered ends
+  // were modelled differently.
+  const same = (a, b) => {
+    if (a.kind !== b.kind) return false;
+    const mb = new Map(b.res.map(r => [r.n, r.rn]));
+    let both = 0, eq = 0;
+    for (const r of a.res) if (mb.has(r.n)) { both++; if (mb.get(r.n) === r.rn) eq++; }
+    return both >= 0.5 * Math.min(a.res.length, b.res.length) && eq >= 0.9 * both;
+  };
+  const ents = new Map();
+  for (const c of list) {
+    const k = [...ents.keys()].find(k => same(ents.get(k)[0], c));
+    if (k) ents.get(k).push(c); else ents.set(c.id, [c]);
+  }
+  let h = 0;
+  for (const cs of ents.values()) {
+    const base = cs[0].kind === 'na' ? null : HUES[h++ % HUES.length];
+    cs.forEach((c, i) => {
+      c.ent = cs[0].id; c.copy = i; c.ncopy = cs.length;
+      // first copy darker, last copy lighter, so the pairs read as one molecule twice
+      const t = cs.length === 1 ? 0 : i / (cs.length - 1);
+      c.col = base ? (cs.length === 1 ? base : t < 0.5 ? mix(base, '#000000', 0.18 * (1 - 2 * t)) : mix(base, '#ffffff', 0.5 * (2 * t - 1))) : null;
+    });
+  }
+  const m = { name, chains: list, prot: list.filter(c => c.kind === 'prot'), na: list.filter(c => c.kind === 'na') };
+  findCores(m);
+  findDuplexes(m);
+  // centre and default view: look down the shortest principal axis (the flattest view)
+  let n = 0; const cen = [0, 0, 0];
+  for (const c of list) for (let i = 0; i < c.xyz.length; i += 3) { cen[0] += c.xyz[i]; cen[1] += c.xyz[i + 1]; cen[2] += c.xyz[i + 2]; n++; }
+  m.cen = cen.map(v => v / n);
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const c of list) for (let i = 0; i < c.xyz.length; i += 3) {
+    const d = [c.xyz[i] - m.cen[0], c.xyz[i + 1] - m.cen[1], c.xyz[i + 2] - m.cen[2]];
+    for (let p = 0; p < 3; p++) for (let q = 0; q < 3; q++) C[p][q] += d[p] * d[q];
+  }
+  const E = eig3(C);
+  const ex = E[0].vec, ey = norm(cross(E[2].vec, ex));
+  m.R0 = [ex, ey, cross(ex, ey)];  // right-handed, so the drawing is never a mirror image
+  let r = 0;
+  for (const c of list) for (let i = 0; i < c.xyz.length; i += 3) r = Math.max(r, Math.hypot(c.xyz[i] - m.cen[0], c.xyz[i + 1] - m.cen[1], c.xyz[i + 2] - m.cen[2]));
+  m.rad = r;
+  return m;
+}
+
+/* Flexible tails: the core of a chain is one continuous stretch that starts and ends with ten
+   crowded residues in a row (CA with >= 14 CA neighbours within 12 A, majority over 7 residues).
+   What lies beyond it at each end is a tail, drawn as a line when the figure is abstract. */
+function findCores(m) {
+  const ca = [];
+  for (const c of m.prot) c.res.forEach((r, i) => { if (r.at.CA) ca.push({ c, i, x: r.at.CA }); });
+  const cell = 12, grid = new Map(), key = (x, y, z) => x + ',' + y + ',' + z;
+  for (const p of ca) { const k = key(...p.x.map(v => Math.floor(v / cell))); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(p); }
+  for (const p of ca) {
+    const g = p.x.map(v => Math.floor(v / cell)); let n = 0;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++)
+      for (const q of grid.get(key(g[0] + dx, g[1] + dy, g[2] + dz)) || [])
+        if ((q.x[0] - p.x[0]) ** 2 + (q.x[1] - p.x[1]) ** 2 + (q.x[2] - p.x[2]) ** 2 < cell * cell) n++;
+    p.c.res[p.i].dense = n >= 15;  // the count includes the residue itself
+  }
+  for (const c of m.prot) {
+    const R = c.res, raw = R.map(r => r.dense ? 1 : 0);
+    const sm = raw.map((_, i) => { let s = 0, k = 0; for (let j = Math.max(0, i - 3); j <= Math.min(R.length - 1, i + 3); j++) { s += raw[j]; k++; } return s / k >= 0.5; });
+    const run = 10, ok = [];
+    for (let i = 0; i + run <= R.length; i++) { let all = true; for (let j = i; j < i + run; j++) if (!sm[j]) { all = false; break; } if (all) ok.push(i); }
+    if (!ok.length) { c.core = [0, R.length - 1]; c.tails = []; continue; }
+    const a = ok[0], b = ok[ok.length - 1] + run - 1;
+    c.core = [a, b];
+    // each tail includes the core residue it leaves from, so the line starts at the blob
+    c.tails = [R.slice(0, a + 1).reverse(), R.slice(b)].filter(t => t.length >= 4);
+    const idx = [];
+    for (let i = a; i <= b; i++) idx.push(...R[i].atoms);
+    c.coreIdx = idx;
+  }
+}
+
+/* Duplexes: base pairs by purine N1 - pyrimidine N3 distance; the helix axis runs through the
+   midpoints of paired C1' atoms, averaged over one turn (11 bp). Unpaired stretches become a thin tube. */
+function findDuplexes(m) {
+  const nts = [];
+  for (const c of m.na) c.res.forEach((r, i) => { nts.push({ c, i, r, pur: /^(D?A|D?G|[AGI]|DI)$/.test(r.rn) || !!r.at.N9 }); });
+  const pair = new Map();
+  const cand = [];
+  for (const a of nts) if (a.pur && a.r.at.N1) for (const b of nts) if (!b.pur && b.r.at.N3 && b !== a) {
+    const d = Math.hypot(...a.r.at.N1.map((v, k) => v - b.r.at.N3[k]));
+    if (d < 3.4) cand.push([d, a, b]);
+  }
+  cand.sort((x, y) => x[0] - y[0]);
+  for (const [, a, b] of cand) if (!pair.has(a) && !pair.has(b)) { pair.set(a, b); pair.set(b, a); }
+  const c1 = n => n.r.at["C1'"] || n.r.at.P;
+  const axes = [], singles = [];
+  const ord = new Map(m.na.map((c, i) => [c, i]));
+  for (const c of m.na) {
+    const list = nts.filter(n => n.c === c);
+    let run = [];
+    const flush = () => {
+      if (run.length >= 3) {
+        const mid = run.map(([a, b]) => c1(a).map((v, k) => (v + c1(b)[k]) / 2));
+        const ax = mid.map((_, i) => { const s = [0, 0, 0]; let k = 0; for (let j = Math.max(0, i - 5); j <= Math.min(mid.length - 1, i + 5); j++) { s[0] += mid[j][0]; s[1] += mid[j][1]; s[2] += mid[j][2]; k++; } return s.map(v => v / k); });
+        axes.push(ax);
+      }
+      run = [];
+    };
+    let single = [];
+    const flushS = () => { if (single.length >= 2) singles.push(single.map(n => c1(n))); single = []; };
+    for (const n of list) {
+      const p = pair.get(n);
+      // each duplex is drawn once: from the strand that comes first (or the 5' half of a hairpin)
+      const mine = p && (ord.get(p.c) > ord.get(c) || (p.c === c && p.i > n.i));
+      if (p && mine) {
+        const prev = run[run.length - 1];
+        // a mismatch or a missing pair (up to 3 nt) does not break the helix
+        if (prev && (n.i - prev[0].i > 4 || Math.abs(p.i - prev[1].i) > 4 || p.c !== prev[1].c)) flush();
+        run.push([n, p]);
+      } else if (!p) {
+        // an unpaired nucleotide inside a helix is skipped; only longer unpaired stretches end it
+        const prev = run[run.length - 1];
+        if (!prev || n.i - prev[0].i > 4) { flush(); single.push(n); }
+        continue;
+      }
+      else flush();
+      flushS();
+    }
+    flush(); flushS();
+  }
+  m.axes = axes; m.singles = singles;
+}
+
+/* ---------- projection and contours ---------- */
+function rot() { return S.R || M.R0; }
+function projector(R) {
+  const c = M.cen;
+  return (x, y, z) => { const d = [x - c[0], y - c[1], z - c[2]]; return [dot(R[0], d), dot(R[1], d), dot(R[2], d)]; };
+}
+
+// Marching squares on a grid with zeros outside, so every contour is closed. Returns loops in grid units.
+function march(f, W, H, lev) {
+  const v = (i, j) => (i < 0 || j < 0 || i >= W || j >= H) ? 0 : f[j * W + i];
+  const W2 = W + 2;
+  const hk = (i, j) => ((j + 1) * W2 + (i + 1)) * 2, vk = (i, j) => ((j + 1) * W2 + (i + 1)) * 2 + 1;
+  const pts = new Map(), adj = new Map();
+  const P = (k, x0, y0, a, x1, y1, b) => { if (!pts.has(k)) { const t = (lev - a) / (b - a); pts.set(k, [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t]); } return k; };
+  const link = (p, q) => { (adj.get(p) || adj.set(p, []).get(p)).push(q); (adj.get(q) || adj.set(q, []).get(q)).push(p); };
+  for (let j = -1; j < H; j++) for (let i = -1; i < W; i++) {
+    const a = v(i, j), b = v(i + 1, j), c = v(i + 1, j + 1), d = v(i, j + 1);
+    const cs = (a > lev ? 1 : 0) | (b > lev ? 2 : 0) | (c > lev ? 4 : 0) | (d > lev ? 8 : 0);
+    if (cs === 0 || cs === 15) continue;
+    const e0 = () => P(hk(i, j), i, j, a, i + 1, j, b), e1 = () => P(vk(i + 1, j), i + 1, j, b, i + 1, j + 1, c),
+      e2 = () => P(hk(i, j + 1), i, j + 1, d, i + 1, j + 1, c), e3 = () => P(vk(i, j), i, j, a, i, j + 1, d);
+    const mid = (a + b + c + d) / 4 > lev;
+    switch (cs) {
+      case 1: case 14: link(e3(), e0()); break;
+      case 2: case 13: link(e0(), e1()); break;
+      case 3: case 12: link(e3(), e1()); break;
+      case 4: case 11: link(e1(), e2()); break;
+      case 6: case 9: link(e0(), e2()); break;
+      case 7: case 8: link(e3(), e2()); break;
+      case 5: if (mid) { link(e0(), e1()); link(e2(), e3()); } else { link(e3(), e0()); link(e1(), e2()); } break;
+      case 10: if (mid) { link(e3(), e0()); link(e1(), e2()); } else { link(e0(), e1()); link(e2(), e3()); } break;
+    }
+  }
+  const seen = new Set(), loops = [];
+  for (const k0 of adj.keys()) {
+    if (seen.has(k0)) continue;
+    const loop = []; let prev = -1, k = k0;
+    while (!seen.has(k)) {
+      seen.add(k); loop.push(pts.get(k));
+      const nb = adj.get(k); const nx = nb[0] !== prev ? nb[0] : nb[1];
+      prev = k; k = nx;
+      if (k === undefined) break;
+    }
+    if (loop.length > 2) loops.push(loop);
+  }
+  return loops;
+}
+
+function simplify(pts, tol) {  // Douglas-Peucker on an open polyline
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const st = [[0, pts.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop(); let md = 0, mi = -1;
+    const [x1, y1] = pts[a], [x2, y2] = pts[b], L2 = (x2 - x1) ** 2 + (y2 - y1) ** 2 || 1e-9;
+    for (let i = a + 1; i < b; i++) {
+      const t = Math.max(0, Math.min(1, ((pts[i][0] - x1) * (x2 - x1) + (pts[i][1] - y1) * (y2 - y1)) / L2));
+      const d = Math.hypot(pts[i][0] - x1 - t * (x2 - x1), pts[i][1] - y1 - t * (y2 - y1));
+      if (d > md) { md = d; mi = i; }
+    }
+    if (md > tol) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+const area = p => { let s = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; s += p[i][0] * q[1] - q[0] * p[i][1]; } return s / 2; };
+const f1 = v => (Math.round(v * 10) / 10).toString();
+function closedPath(p) {  // closed Catmull-Rom spline as cubic Beziers; y is flipped for SVG
+  const n = p.length; if (n < 3) return '';
+  const q = p.map(([x, y]) => [x, -y]);
+  let s = `M${f1(q[0][0])},${f1(q[0][1])}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = q[(i - 1 + n) % n], p1 = q[i], p2 = q[(i + 1) % n], p3 = q[(i + 2) % n];
+    s += `C${f1(p1[0] + (p2[0] - p0[0]) / 6)},${f1(p1[1] + (p2[1] - p0[1]) / 6)} ${f1(p2[0] - (p3[0] - p1[0]) / 6)},${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${f1(p2[0])},${f1(p2[1])}`;
+  }
+  return s + 'Z';
+}
+function openPath(p) {
+  const q = p.map(([x, y]) => [x, -y]); const n = q.length;
+  let s = `M${f1(q[0][0])},${f1(q[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = q[Math.max(0, i - 1)], p1 = q[i], p2 = q[i + 1], p3 = q[Math.min(n - 1, i + 2)];
+    s += `C${f1(p1[0] + (p2[0] - p0[0]) / 6)},${f1(p1[1] + (p2[1] - p0[1]) / 6)} ${f1(p2[0] - (p3[0] - p1[0]) / 6)},${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${f1(p2[0])},${f1(p2[1])}`;
+  }
+  return s;
+}
+
+/* The outline of one chain: its projected atoms, blurred by sigma, cut at the level that keeps the
+   area of the chain's real silhouette (atoms as 2.4 A discs, holes filled). Sizes therefore stay
+   true at every abstraction; only detail goes. */
+const silCache = new Map();
+function silhouetteArea(key, P) {
+  if (silCache.has(key)) return silCache.get(key);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const [x, y] of P) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const r = 2.4, g = Math.max(0.5, (x1 - x0 + 2 * r) / 700, (y1 - y0 + 2 * r) / 700);
+  x0 -= r + g; y0 -= r + g;
+  const W = Math.ceil((x1 - x0 + r + g) / g) + 1, H = Math.ceil((y1 - y0 + r + g) / g) + 1;
+  const occ = new Uint8Array(W * H), rr = Math.ceil(r / g);
+  for (const [x, y] of P) {
+    const ci = Math.round((x - x0) / g), cj = Math.round((y - y0) / g);
+    for (let dj = -rr; dj <= rr; dj++) for (let di = -rr; di <= rr; di++) if (di * di + dj * dj <= (r / g) ** 2) occ[(cj + dj) * W + ci + di] = 1;
+  }
+  // fill holes: everything not reachable from the border counts
+  const out = new Uint8Array(W * H), st = [];
+  for (let i = 0; i < W; i++) st.push(i, (H - 1) * W + i);
+  for (let j = 0; j < H; j++) st.push(j * W, j * W + W - 1);
+  let n = 0;
+  while (st.length) {
+    const k = st.pop(); if (out[k] || occ[k]) continue; out[k] = 1; n++;
+    const i = k % W, j = (k - i) / W;
+    if (i > 0) st.push(k - 1); if (i < W - 1) st.push(k + 1); if (j > 0) st.push(k - W); if (j < H - 1) st.push(k + W);
+  }
+  const a = (W * H - n) * g * g;
+  silCache.set(key, a);
+  return a;
+}
+
+function blur(f, W, H, s) {  // separable Gaussian, s in grid units
+  if (s < 0.3) return f;
+  const r = Math.ceil(3 * s), k = new Float32Array(2 * r + 1);
+  let sum = 0; for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-i * i / (2 * s * s)); sum += k[i + r]; }
+  for (let i = 0; i < k.length; i++) k[i] /= sum;
+  const t = new Float32Array(W * H), o = new Float32Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let v = 0; for (let d = -r; d <= r; d++) { const ii = i + d; if (ii >= 0 && ii < W) v += f[j * W + ii] * k[d + r]; } t[j * W + i] = v; }
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let v = 0; for (let d = -r; d <= r; d++) { const jj = j + d; if (jj >= 0 && jj < H) v += t[jj * W + i] * k[d + r]; } o[j * W + i] = v; }
+  return o;
+}
+
+function chainShape(c, pr, Rkey, sigma, trim, box) {
+  const idx = trim && c.coreIdx ? c.coreIdx : null;
+  const P = [], n = idx ? idx.length : c.xyz.length / 3;
+  let zs = 0;
+  for (let t = 0; t < n; t++) { const i = idx ? idx[t] : t; const q = pr(c.xyz[3 * i], c.xyz[3 * i + 1], c.xyz[3 * i + 2]); P.push(q); zs += q[2]; }
+  const A = silhouetteArea(c.id + '|' + (idx ? 1 : 0) + '|' + Rkey, P);
+  // coarser grids for larger blur keep the cost flat; the spline hides the pixels
+  const g = Math.max(box.g, sigma / 2.5);
+  const W = Math.ceil((box.x1 - box.x0) / g) + 1, H = Math.ceil((box.y1 - box.y0) / g) + 1;
+  const f = new Float32Array(W * H);
+  for (const [x, y] of P) {  // bilinear splat
+    const u = (x - box.x0) / g, v = (y - box.y0) / g, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    if (i < 0 || j < 0 || i + 1 >= W || j + 1 >= H) continue;
+    f[j * W + i] += (1 - fu) * (1 - fv); f[j * W + i + 1] += fu * (1 - fv); f[(j + 1) * W + i] += (1 - fu) * fv; f[(j + 1) * W + i + 1] += fu * fv;
+  }
+  const d = blur(f, W, H, sigma / g);
+  const k = Math.max(1, Math.min(W * H - 1, Math.round(A / (g * g))));
+  const sorted = Float32Array.from(d).sort();
+  const lev = Math.max(sorted[W * H - k], 1e-6);
+  const minA = Math.max(25, (idx ? 0.04 : 0.01) * A);  // drop specks (and bits left over by trimming)
+  const loops = march(d, W, H, lev)
+    .map(l => l.map(([i, j]) => [box.x0 + i * g, box.y0 + j * g]))
+    .filter(l => Math.abs(area(l)) >= minA)
+    .map(l => { const s = simplify([...l, l[0]], Math.max(0.15, 0.25 * g)); s.pop(); return s; });
+  let cx = 0, cy = 0; for (const p of P) { cx += p[0]; cy += p[1]; }
+  return { d: loops.map(closedPath).join(''), z: zs / n, cx: cx / n, cy: cy / n };
+}
+
+/* How the tails look at a given abstraction (when the tail setting is "auto"):
+   below 2 A they are part of the blob; 2-3 A cross-fade to lines; the lines then get thinner and fainter;
+   from 10 A they are gone. */
+function tailStage(sig) {
+  const t = S.tail;
+  if (t === 'blob') return { blob: 1, line: 0, w: 1 };
+  if (t === 'line') return { blob: 0, line: 1, w: 1 };
+  if (t === 'hide') return { blob: 0, line: 0, w: 1 };
+  if (sig < 2) return { blob: 1, line: 0, w: 1 };
+  if (sig < 3) { const u = sig - 2; return { blob: 1 - u, line: u, w: 1 }; }
+  if (sig >= 10) return { blob: 0, line: 0, w: 1 };
+  const u = (sig - 3) / 7;
+  return { blob: 0, line: 1 - 0.8 * u ** 1.5, w: 1 - 0.7 * u };
+}
+const shadeOn = sig => S.shade === 'soft' || (S.shade === 'auto' && sig > 2.5 && sig < 9);
+
+/* ---------- drawing ---------- */
+function bounds(pr) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const c of M.chains) for (let i = 0; i < c.xyz.length; i += 3) {
+    const [x, y] = pr(c.xyz[i], c.xyz[i + 1], c.xyz[i + 2]);
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  const pad = 14;  // the same frame at every sigma, so sizes can be compared
+  const span = Math.max(x1 - x0, y1 - y0) + 2 * pad;
+  return { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad, g: Math.max(0.5, span / 420) };
+}
+
+function panelSVG(R, tag, ox) {
+  const pr = projector(R), Rkey = R.flat().map(v => v.toFixed(3)).join(','), box = bounds(pr), sig = S.sigma;
+  const ts = tailStage(sig), soft = shadeOn(sig), items = [];
+  for (const c of M.prot) {
+    const st = S.ch[c.id]; if (st && st.hide) continue;
+    const trimmed = ts.blob < 1 && c.coreIdx;
+    const sh = chainShape(c, pr, Rkey, sig, trimmed, box);
+    items.push({ k: 'prot', z: sh.z, c, sh, a: 1 });
+    // cross-fade: the whole chain (tails included) fades out under the trimmed one, so only its tails show
+    if (trimmed && ts.blob > 0) items.push({ k: 'prot', z: sh.z - 2e-4, c, sh: chainShape(c, pr, Rkey, sig, false, box), a: ts.blob, ghost: 1 });
+    if (ts.line > 0 && c.coreIdx) for (const t of c.tails) {
+      let pts = t.filter(r => r.at.CA).map(r => r.at.CA);
+      if (pts.length < 4) continue;
+      // smooth the CA zigzag (window 5), keep both ends, and thin out every other point
+      const sm = pts.map((p, i) => { if (i === 0 || i === pts.length - 1) return p; const s = [0, 0, 0]; let k = 0; for (let j = Math.max(0, i - 2); j <= Math.min(pts.length - 1, i + 2); j++) { s[0] += pts[j][0]; s[1] += pts[j][1]; s[2] += pts[j][2]; k++; } return s.map(v => v / k); });
+      pts = sm.filter((_, i) => i % 2 === 0 || i === sm.length - 1);
+      // drawn just under its own blob, so the line seems to leave from the edge
+      items.push({ k: 'tail', z: sh.z - 1e-4, c, pts: pts.map(p => pr(...p)), a: ts.line, w: ts.w });
+    }
+  }
+  if (S.dnaShow) {
+    const add = (ax, w) => {
+      const A = ax.map(p => pr(...p)), step = 4;
+      for (let i = 0; i < A.length - 1; i += step) {
+        const seg = A.slice(i, i + step + 1), fill = A.slice(Math.max(0, i - 2), i + step + 3);
+        items.push({ k: 'dna', z: seg.reduce((s, p) => s + p[2], 0) / seg.length, seg, fill, w });
+      }
+    };
+    for (const ax of M.axes) add(ax, S.dnaW);
+    for (const s of M.singles) add(s, S.dnaW * 0.4);
+  }
+  items.sort((a, b) => a.z - b.z);
+  let list = items;
+  if (S.dnaA < 1) list = [...items.filter(i => i.k !== 'dna'), { k: 'open' }, ...items.filter(i => i.k === 'dna'), { k: 'close' }];
+  const out = [], labels = [], dnaEdge = mix(S.dnaCol, '#000000', 0.55);
+  let nd = 0;
+  const pl = pts => pts.map(p => `${f1(p[0])},${f1(-p[1])}`).join(' ');
+  for (const it of list) {
+    if (it.k === 'open') out.push(`<g id="${tag}_DNA" opacity="${S.dnaA}">`);
+    else if (it.k === 'close') out.push('</g>');
+    else if (it.k === 'dna') {
+      const id = `${tag}_DNA_${++nd}`;
+      out.push(`<g id="${id}"><polyline points="${pl(it.seg)}" fill="none" stroke="${dnaEdge}" stroke-width="${f1(it.w + 1.2)}" stroke-linejoin="round" stroke-linecap="round"/>` +
+        `<polyline points="${pl(it.fill)}" fill="none" stroke="${S.dnaCol}" stroke-width="${f1(it.w)}" stroke-linejoin="round" stroke-linecap="round"/>` +
+        (soft ? `<polyline points="${pl(it.seg)}" fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="${f1(it.w * 0.2)}" stroke-linecap="round" stroke-linejoin="round" transform="translate(${f1(-it.w * 0.15)},${f1(-it.w * 0.17)})"/>` : '') + '</g>');
+    } else if (it.k === 'tail') {
+      const col = chainCol(it.c), d = openPath(it.pts);
+      out.push(`<g id="${tag}_${esc(it.c.id)}_tail" opacity="${f1(it.a)}"><path d="${d}" fill="none" stroke="${mix(col, '#000000', 0.45)}" stroke-width="${f1(2.2 * it.w)}" stroke-linecap="round" stroke-linejoin="round"/>` +
+        `<path d="${d}" fill="none" stroke="${col}" stroke-width="${f1(1.2 * it.w)}" stroke-linecap="round" stroke-linejoin="round"/></g>`);
+    } else {
+      const col = chainCol(it.c);
+      out.push(`<path id="${tag}_${esc(it.c.id)}${it.ghost ? '_full' : ''}" d="${it.sh.d}" fill="${col}" fill-rule="evenodd" stroke="${mix(col, '#000000', 0.45)}" stroke-width="${S.lw}" stroke-linejoin="round"${it.a < 1 ? ` opacity="${f1(it.a)}"` : ''}${soft ? ' filter="url(#soft)"' : ''}/>`);
+      if (!it.ghost && S.labels) {
+        const st = S.ch[it.c.id] || {}, off = S.lab[tag + ':' + it.c.id] || [0, 0];
+        labels.push(`<text data-lab="${tag}:${esc(it.c.id)}" x="${f1(it.sh.cx + off[0])}" y="${f1(-it.sh.cy + off[1] + S.fs * 0.35)}" text-anchor="middle" font-size="${S.fs}" font-weight="bold" font-family="Helvetica,Arial,sans-serif" fill="#222" stroke="#fff" stroke-width="${f1(S.fs * 0.22)}" paint-order="stroke">${esc(st.label != null ? st.label : it.c.id)}</text>`);
+      }
+    }
+  }
+  const w = box.x1 - box.x0, h = box.y1 - box.y0;
+  return { svg: `<g id="${tag}" transform="translate(${f1(ox - box.x0)},${f1(box.y1)})">${out.join('')}<g id="${tag}_labels">${labels.join('')}</g></g>`, w, h };
+}
+const chainCol = c => (S.ch[c.id] && S.ch[c.id].col) || c.col;
+
+// Turn the view 90 degrees about the horizontal screen axis, for the second panel.
+const sideOf = R => [R[0], R[2].map(v => -v), R[1]];
+
+function svgText() {
+  if (!M) return '';
+  const R = rot(), A = panelSVG(R, 'front', 0);
+  let w = A.w, h = A.h, body = A.svg;
+  if (S.side) { const B = panelSVG(sideOf(R), 'side', A.w + 10); body += B.svg; w += 10 + B.w; h = Math.max(h, B.h); }
+  // filter sizes are in A, like the drawing, so the look does not depend on the zoom
+  const defs = `<defs><filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
+<feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
+<feSpecularLighting in="b" surfaceScale="5" specularConstant="0.55" specularExponent="18" lighting-color="#fff" result="s"><feDistantLight azimuth="225" elevation="50"/></feSpecularLighting>
+<feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/>
+<feGaussianBlur in="SourceAlpha" stdDeviation="2" result="b2"/><feOffset in="b2" dx="1.5" dy="2" result="o"/>
+<feComposite in="SourceAlpha" in2="o" operator="out" result="rim"/><feFlood flood-color="#000" flood-opacity="0.18"/>
+<feComposite in2="rim" operator="in" result="shade"/>
+<feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/><feMergeNode in="s2"/></feMerge></filter></defs>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(w)} ${f1(h)}" width="${Math.round(w * 4)}" height="${Math.round(h * 4)}">${defs}<rect width="100%" height="100%" fill="#fff"/>${body}</svg>`;
+}
+
+let drawPending = 0;
+function draw() {
+  if (!M) return;
+  cancelAnimationFrame(drawPending);
+  drawPending = requestAnimationFrame(() => {
+    const t0 = performance.now();
+    const v = $('view');
+    v.querySelector('svg')?.remove();
+    v.insertAdjacentHTML('beforeend', svgText());
+    const svg = v.querySelector('svg');
+    svg.removeAttribute('width'); svg.removeAttribute('height');
+    hookSvg(svg);
+    save();
+    status(L(`描画しました（σ ${S.sigma.toFixed(1)} Å、${Math.round(performance.now() - t0)} ms）`, `Drawn (σ ${S.sigma.toFixed(1)} Å, ${Math.round(performance.now() - t0)} ms)`));
+  });
+}
+
+/* ---------- turning the view and moving labels ---------- */
+function turn(axis, deg) {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), R = rot();
+  // rotation about a screen axis mixes two rows of the frame
+  const [i, j] = axis === 'x' ? [1, 2] : axis === 'y' ? [2, 0] : [0, 1];
+  const N = R.map(r => r.slice());
+  N[i] = R[i].map((v, k) => c * v - s * R[j][k]);
+  N[j] = R[j].map((v, k) => s * R[i][k] + c * v);
+  N[0] = norm(N[0]); N[1] = norm(cross(N[2], N[0])); N[2] = cross(N[0], N[1]);
+  S.R = N;
+}
+
+function hookSvg(svg) {
+  let drag = null;
+  const pt = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  svg.addEventListener('pointerdown', e => {
+    const lab = e.target.closest('text[data-lab]');
+    svg.setPointerCapture(e.pointerId);
+    if (lab) { drag = { lab, key: lab.dataset.lab, p: pt(e), x: +lab.getAttribute('x'), y: +lab.getAttribute('y') }; return; }
+    drag = { rot: 1, x: e.clientX, y: e.clientY, R0: rot().map(r => r.slice()) };
+    svg.classList.add('drag');
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (drag.lab) {
+      const p = pt(e), dx = p.x - drag.p.x, dy = p.y - drag.p.y;
+      drag.lab.setAttribute('x', f1(drag.x + dx)); drag.lab.setAttribute('y', f1(drag.y + dy)); drag.d = [dx, dy];
+      return;
+    }
+    // while turning, only a light preview (CA atoms and DNA axes) is drawn on a canvas
+    S.R = drag.R0.map(r => r.slice());
+    turn('y', (e.clientX - drag.x) * 0.5); turn('x', (e.clientY - drag.y) * 0.5);
+    drag.moved = 1;
+    preview();
+  });
+  svg.addEventListener('pointerup', () => {
+    if (drag && drag.lab && drag.d) { const o = S.lab[drag.key] || [0, 0]; S.lab[drag.key] = [o[0] + drag.d[0], o[1] + drag.d[1]]; save(); }
+    if (drag && drag.rot && drag.moved) { $('prev').hidden = true; svg.style.visibility = ''; draw(); }
+    svg.classList.remove('drag'); drag = null;
+  });
+}
+
+function preview() {
+  const cv = $('prev'), v = $('view'), svg = v.querySelector('svg');
+  if (svg) svg.style.visibility = 'hidden';
+  cv.hidden = false;
+  const W = cv.width = v.clientWidth * devicePixelRatio, H = cv.height = v.clientHeight * devicePixelRatio;
+  const g = cv.getContext('2d'), pr = projector(rot()), sc = Math.min(W, H) / (2.3 * M.rad);
+  g.clearRect(0, 0, W, H);
+  const pts = [];
+  for (const c of M.prot) for (const r of c.res) if (r.at.CA) { const p = pr(...r.at.CA); pts.push([p, chainCol(c), 3.5]); }
+  for (const ax of M.axes) for (const a of ax) pts.push([pr(...a), S.dnaCol, 9]);
+  pts.sort((a, b) => a[0][2] - b[0][2]);
+  for (const [p, col, r] of pts) { g.fillStyle = col; g.beginPath(); g.arc(W / 2 + p[0] * sc, H / 2 - p[1] * sc, r * sc, 0, 7); g.fill(); }
+}
+
+/* ---------- side panel ---------- */
+function panel() {
+  const sd = $('side');
+  if (!M) { sd.innerHTML = `<p class="hint">${L('PDB ID を入れて「読み込む」か、構造ファイルを開いてください。', 'Enter a PDB ID and press Load, or open a structure file.')}</p>`; return; }
+  const ent = new Map();
+  for (const c of M.prot) { if (!ent.has(c.ent)) ent.set(c.ent, []); ent.get(c.ent).push(c); }
+  sd.innerHTML = `
+<details open><summary>${L('抽象度', 'Abstraction')}</summary>
+  <div class="r presets">${PRESETS.map(([s, t]) => `<button data-sig="${s}">${t}</button>`).join('')}</div>
+  <div class="r"><span class="l">σ <b id="sigV"></b> Å</span><input id="sig" type="range" min="1" max="12" step="0.1"></div>
+  <p class="hint">${L('左ほど構造そのまま、右ほど単純な塊になります。大きさは保たれます。', 'Left: close to the surface; right: simple blobs. Sizes are kept.')}</p>
+  <div class="r"><span class="l">${L('陰影', 'Shading')}</span><select id="shade">
+    <option value="auto">${L('自動（③付近だけ）', 'Auto (around ③)')}</option><option value="flat">${L('べた塗り', 'Flat')}</option><option value="soft">${L('つやと陰影', 'Soft')}</option></select></div>
+  <div class="r"><span class="l">${L('尾部', 'Tails')}</span><select id="tail">
+    <option value="auto">${L('自動（塊→線→なし）', 'Auto (blob → line → none)')}</option><option value="blob">${L('塊に含める', 'In the blob')}</option>
+    <option value="line">${L('線で描く', 'As lines')}</option><option value="hide">${L('描かない', 'Hidden')}</option></select></div>
+  <div class="r"><span class="l">${L('輪郭線', 'Outline')}</span><input id="lw" type="range" min="0" max="2" step="0.1"></div>
+</details>
+<details open><summary>${L('向き', 'View')}</summary>
+  <p class="hint">${L('図をドラッグすると回せます。', 'Drag the drawing to turn it.')}</p>
+  <div class="r"><button data-t="z,-15">↺ 15°</button><button data-t="z,15">↻ 15°</button><button data-t="x,90">${L('上下 90°', 'Tilt 90°')}</button><button data-t="y,90">${L('左右 90°', 'Turn 90°')}</button></div>
+  <div class="r"><button id="bReset">${L('最初の向き', 'Reset')}</button><label><input id="sideOn" type="checkbox"> ${L('90° 回した図も並べる', 'Add a view turned 90°')}</label></div>
+</details>
+<details open><summary>${L('DNA / RNA', 'DNA / RNA')}</summary>
+  <div class="r"><label><input id="dnaShow" type="checkbox"> ${L('描く', 'Show')}</label><input id="dnaCol" type="color"></div>
+  <div class="r"><span class="l">${L('不透明度', 'Opacity')}</span><input id="dnaA" type="range" min="0.1" max="1" step="0.05"></div>
+  <div class="r"><span class="l">${L('太さ', 'Width')} <b id="dnaWV"></b> Å</span><input id="dnaW" type="range" min="6" max="24" step="1"></div>
+  <p class="hint">${M.axes.length ? L(`二重らせん ${M.axes.length} 本、一本鎖 ${M.singles.length} 本`, `${M.axes.length} duplex(es), ${M.singles.length} single strand(s)`) : L('核酸はありません', 'No nucleic acid')}</p>
+</details>
+<details open><summary>${L('分子', 'Molecules')}</summary>
+  <div class="r"><label><input id="labels" type="checkbox"> ${L('名前を表示', 'Labels')}</label><span class="l" style="width:auto">${L('文字', 'Size')}</span><input id="fs" type="range" min="3" max="12" step="0.5"></div>
+  <p class="hint">${L('同じ配列のチェーンは同じ色の濃淡になります。名前は図の上でドラッグできます。', 'Copies of one molecule share a hue. Drag a label to move it.')}</p>
+  <div id="chains">${[...ent.values()].map(cs => `<div class="ent">${L('分子', 'Molecule')} ${esc(cs[0].id)}（${cs[0].res.length} ${L('残基', 'residues')}）× ${cs.length}</div>` + cs.map(c => {
+    const st = S.ch[c.id] || {};
+    return `<div class="c" data-c="${esc(c.id)}"><input type="checkbox" ${st.hide ? '' : 'checked'}><span class="id">${esc(c.id)}</span><input type="color" value="${chainCol(c)}"><input type="text" value="${esc(st.label != null ? st.label : c.id)}"></div>`;
+  }).join('')).join('')}</div>
+  <div class="r"><button id="bLabReset">${L('名前の位置を戻す', 'Reset label positions')}</button></div>
+</details>`;
+  const bind = (id, k, conv = v => v) => {
+    const e = $(id); if (e.type === 'checkbox') e.checked = S[k]; else e.value = S[k];
+    e.addEventListener(e.type === 'range' ? 'input' : 'change', () => { S[k] = e.type === 'checkbox' ? e.checked : conv(e.value); sync(); draw(); });
+  };
+  bind('sig', 'sigma', Number); bind('shade', 'shade'); bind('tail', 'tail'); bind('lw', 'lw', Number);
+  bind('sideOn', 'side'); bind('dnaShow', 'dnaShow'); bind('dnaCol', 'dnaCol'); bind('dnaA', 'dnaA', Number); bind('dnaW', 'dnaW', Number);
+  bind('labels', 'labels'); bind('fs', 'fs', Number);
+  sd.querySelectorAll('[data-sig]').forEach(b => b.onclick = () => { S.sigma = +b.dataset.sig; $('sig').value = S.sigma; sync(); draw(); });
+  sd.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const [a, d] = b.dataset.t.split(','); turn(a, +d); draw(); });
+  $('bReset').onclick = () => { S.R = null; draw(); };
+  $('bLabReset').onclick = () => { S.lab = {}; draw(); };
+  sd.querySelectorAll('#chains .c').forEach(row => {
+    const id = row.dataset.c, st = () => S.ch[id] || (S.ch[id] = {});
+    const [cb, col, txt] = row.querySelectorAll('input');
+    cb.onchange = () => { st().hide = !cb.checked; draw(); };
+    col.oninput = () => { st().col = col.value; draw(); };
+    txt.oninput = () => { st().label = txt.value; draw(); };
+  });
+  sync();
+}
+function sync() {
+  if (!$('sigV')) return;
+  $('sigV').textContent = S.sigma.toFixed(1); $('dnaWV').textContent = S.dnaW;
+  document.querySelectorAll('[data-sig]').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.sig - S.sigma) < 0.05));
+}
+
+/* ---------- loading, saving and export ---------- */
+const keyOf = () => 'shikaart_layout:' + M.name;
+function save() { try { localStorage.setItem(keyOf(), JSON.stringify(S)); } catch (e) {} }
+function restore() {
+  S = JSON.parse(JSON.stringify(DEF));
+  try { const s = JSON.parse(localStorage.getItem(keyOf()) || 'null'); if (s) Object.assign(S, s); } catch (e) {}
+}
+
+async function open(src, name) {
+  try {
+    const m = await readStructure(src, name);
+    M = m; silCache.clear(); restore();
+    $('name').textContent = name; $('empty').hidden = true;
+    panel(); draw();
+  } catch (e) { console.error(e); status(L('読み込めませんでした: ', 'Could not load: ') + (e.message || e), true); }
+}
+function loadId() {
+  const id = $('pdbId').value.trim().toUpperCase();
+  if (!/^[0-9][A-Z0-9]{3}$/.test(id)) { status(L('4 文字の PDB ID を入れてください', 'Enter a 4-character PDB ID'), true); return; }
+  open(`https://files.rcsb.org/download/${id}.cif`, id);
+}
+
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function exportSvg() {
+  if (!M) return;
+  // the exported file keeps the current label positions (they are in S.lab)
+  download(new Blob([svgText()], { type: 'image/svg+xml' }), `${M.name}_shikaart.svg`);
+}
+function exportPng() {
+  if (!M) return;
+  const txt = svgText(), img = new Image();
+  // three times the SVG's nominal size (12 px per A): enough for a full-width figure at 300 dpi
+  const m = txt.match(/width="(\d+)" height="(\d+)"/), W = 3 * m[1], H = 3 * m[2];
+  img.onload = () => {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    cv.getContext('2d').drawImage(img, 0, 0, W, H);
+    cv.toBlob(b => download(b, `${M.name}_shikaart.png`));
+  };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(txt);
+}
+
+function texts() {
+  $('bLoad').textContent = L('読み込む', 'Load');
+  $('bFile').textContent = L('ファイルを開く', 'Open file');
+  $('b3d').textContent = L('3D を ShikaMol で見る', '3D in ShikaMol');
+  $('bSvg').textContent = 'SVG'; $('bPng').textContent = 'PNG';
+  $('bLang').textContent = EN ? '日本語' : 'English';
+  $('empty').textContent = L('構造を読み込むと、ここに模式図が描かれます。', 'Load a structure to draw its schematic here.');
+}
+$('bLoad').onclick = loadId;
+$('pdbId').addEventListener('keydown', e => { if (e.key === 'Enter') loadId(); });
+$('bFile').onclick = () => $('file').click();
+$('file').onchange = () => { const f = $('file').files[0]; if (f) open(f, f.name.replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '')); };
+$('bSvg').onclick = exportSvg; $('bPng').onclick = exportPng;
+$('b3d').onclick = () => window.open('../shikamol/' + (M && /^[0-9][A-Z0-9]{3}$/.test(M.name) ? '?pdb=' + M.name : ''), '_blank');
+$('bLang').onclick = () => { try { localStorage.setItem('pdv_lang', EN ? 'ja' : 'en'); } catch (e) {} location.reload(); };
+const view = $('view');
+view.addEventListener('dragover', e => e.preventDefault());
+view.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) open(f, f.name.replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '')); });
+window.addEventListener('resize', () => { if (!$('prev').hidden) preview(); });
+texts(); panel();
+const q = new URLSearchParams(location.search).get('pdb');
+if (q) { $('pdbId').value = q; loadId(); }
+</script>
+</body>
+</html>
