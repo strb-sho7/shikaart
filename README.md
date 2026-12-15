@@ -22,7 +22,8 @@ in the Methods.
   area of the chain's real silhouette, so sizes stay true while detail goes.
 - **Tails**: flexible terminal tails are part of the blob at ①, become lines (cross-fading at σ 2–3 Å) that get
   thinner and fainter, and disappear at ⑤. They can also be fixed as blob, lines or hidden.
-- **DNA / RNA** as a tube along the helix axis (base pairs found from the coordinates), with colour, width and
+- **DNA / RNA** as a double helix (each strand a line through its phosphates, one rung per base pair, a short
+  stub for each unpaired base), or as a tube along the helix axis (base pairs found from the coordinates), with colour, width and
   opacity; unpaired stretches as a thinner tube.
 - **Colours**: copies of one molecule share a hue, the first darker and the last lighter; each chain can be
   recoloured, hidden and renamed.

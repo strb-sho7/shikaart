@@ -46,6 +46,9 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
   (CA with ≥ 14 CA neighbours within 12 Å, majority over 7). What lies beyond it at each end is a tail.
 - Nucleic acids: `findDuplexes` — pairs by purine N1–pyrimidine N3 < 3.4 Å; the axis runs through paired C1′
   midpoints averaged over 11 bp; gaps of up to 3 nt do not break a helix. Unpaired stretches: thin tube.
+  These axes are the "tube" style (`S.dnaSty`); the default 'helix' draws `m.strands` (a line through the P atoms,
+  split at breaks > 9 Å, Catmull-Rom in 3D, pieces of one nucleotide, width `S.bbW`), `m.rungs` (C4′–C4′ per base pair)
+  and `m.stubs` (C4′ → base-ring centre of unpaired nucleotides). SVG ids `<tag>_DNA_<chain>_<k>_<n>`, `<tag>_bp_<n>`.
 - Outlines: `chainShape` — projected atoms are splatted on a grid (`box.g`, coarser for larger σ), blurred
   (`blur`), and cut by `march` (marching squares) at the level that keeps the area of the chain's real silhouette
   (`silhouetteArea`: 2.4 Å discs, holes filled). Then `simplify` and `closedPath` (Catmull-Rom → Béziers).

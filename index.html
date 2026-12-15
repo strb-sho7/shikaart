@@ -81,7 +81,7 @@ function status(msg, err) { const s = $('status'); s.textContent = msg; s.classN
    M: the molecule as read (chains with atoms, CA traces, nucleotides; derived duplex axes).
    S: the settings of the figure, saved per structure name. */
 let M = null;
-const DEF = { sigma: 1.2, shade: 'auto', tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20,
+const DEF = { sigma: 1.2, shade: 'auto', tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
   side: true, labels: true, fs: 5.5, lw: 0.8, R: null, ch: {}, lab: {},
   hetShow: true, hetR: 2.2, hetLab: false, het: {} };
 let S = JSON.parse(JSON.stringify(DEF));
@@ -280,6 +280,32 @@ function findDuplexes(m) {
     flush(); flushS();
   }
   m.axes = axes; m.singles = singles;
+  /* The double helix as it is: each strand a line through its phosphates (C4' where P is missing), split
+     where the backbone breaks, and one rung per base pair between the two C4' atoms. Unpaired nucleotides get
+     a short stub towards their base, so a flipped-out base still shows. */
+  const bb = r => r.at.P || r.at["C4'"] || r.at["C1'"];
+  const sug = r => r.at["C4'"] || r.at["C1'"] || r.at.P;
+  m.strands = [];
+  for (const c of m.na) {
+    let run = [];
+    const push = () => { if (run.length >= 2) m.strands.push({ c, pts: run }); run = []; };
+    for (const r of c.res) {
+      const x = bb(r); if (!x) continue;
+      const prev = run[run.length - 1];
+      if (prev && Math.hypot(...x.map((v, k) => v - prev[k])) > 9) push();
+      run.push(x);
+    }
+    push();
+  }
+  m.rungs = []; m.stubs = [];
+  const BASE = ['N1', 'C2', 'N3', 'C4', 'C5', 'C6'];
+  for (const n of nts) {
+    const p = pair.get(n);
+    if (p) { if (ord.get(p.c) > ord.get(n.c) || (p.c === n.c && p.i > n.i)) if (sug(n.r) && sug(p.r)) m.rungs.push([sug(n.r), sug(p.r)]); continue; }
+    const ring = BASE.map(a => n.r.at[a]).filter(Boolean);
+    if (!ring.length || !sug(n.r)) continue;
+    m.stubs.push([sug(n.r), [0, 1, 2].map(k => ring.reduce((s, a) => s + a[k], 0) / ring.length)]);
+  }
 }
 
 /* ---------- projection and contours ---------- */
@@ -494,23 +520,49 @@ function panelSVG(R, tag, ox) {
         items.push({ k: 'dna', z: seg.reduce((s, p) => s + p[2], 0) / seg.length, seg, fill, w });
       }
     };
-    for (const ax of M.axes) add(ax, S.dnaW);
-    for (const s of M.singles) add(s, S.dnaW * 0.4);
+    if (S.dnaSty === 'tube') {
+      for (const ax of M.axes) add(ax, S.dnaW);
+      for (const s of M.singles) add(s, S.dnaW * 0.4);
+    } else {
+      // strands: a Catmull-Rom curve through the phosphates, sampled in 3D so depth is right along it,
+      // then cut into pieces of about one nucleotide for the painter's order
+      const sub = 4, rc = mix(S.dnaCol, '#ffffff', 0.35);
+      M.strands.forEach((st, si) => {
+        const P = st.pts, n = P.length, D = [];
+        for (let i = 0; i < n - 1; i++) {
+          const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(n - 1, i + 2)];
+          for (let j = 0; j < sub; j++) {
+            const t = j / sub, t2 = t * t, t3 = t2 * t;
+            D.push([0, 1, 2].map(k => 0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)));
+          }
+        }
+        D.push(P[n - 1]);
+        const A = D.map(p => pr(...p)), col = M.na.indexOf(st.c) % 2 ? mix(S.dnaCol, '#000000', 0.12) : S.dnaCol;
+        for (let i = 0; i < A.length - 1; i += sub) {
+          const seg = A.slice(i, i + sub + 1), fill = A.slice(Math.max(0, i - 2), i + sub + 3);
+          items.push({ k: 'dna', z: seg.reduce((s, p) => s + p[2], 0) / seg.length, seg, fill, w: S.bbW, col, name: `${st.c.id}_${si + 1}` });
+        }
+      });
+      // rungs slightly behind their own depth, so the strands they join lie over their ends
+      for (const [a, b] of M.rungs) { const A = pr(...a), B = pr(...b); items.push({ k: 'dna', z: (A[2] + B[2]) / 2 - 0.5, seg: [A, B], fill: [A, B], w: S.bbW * 0.5, col: rc, rung: 1 }); }
+      for (const [a, b] of M.stubs) { const A = pr(...a), B = pr(...b); items.push({ k: 'dna', z: (A[2] + B[2]) / 2 - 0.5, seg: [A, B], fill: [A, B], w: S.bbW * 0.5, col: rc, rung: 1 }); }
+    }
   }
   items.sort((a, b) => a.z - b.z);
   let list = items;
   if (S.dnaA < 1) list = [...items.filter(i => i.k !== 'dna'), { k: 'open' }, ...items.filter(i => i.k === 'dna'), { k: 'close' }];
   const out = [], labels = [], dnaEdge = mix(S.dnaCol, '#000000', 0.55);
-  let nd = 0;
-  const pl = pts => pts.map(p => `${f1(p[0])},${f1(-p[1])}`).join(' ');
+  let nd = 0, nb = 0;
+  const np = {}, pl = pts => pts.map(p => `${f1(p[0])},${f1(-p[1])}`).join(' ');
   for (const it of list) {
     if (it.k === 'open') out.push(`<g id="${tag}_DNA" opacity="${S.dnaA}">`);
     else if (it.k === 'close') out.push('</g>');
     else if (it.k === 'dna') {
-      const id = `${tag}_DNA_${++nd}`;
-      out.push(`<g id="${id}"><polyline points="${pl(it.seg)}" fill="none" stroke="${dnaEdge}" stroke-width="${f1(it.w + 1.2)}" stroke-linejoin="round" stroke-linecap="round"/>` +
-        `<polyline points="${pl(it.fill)}" fill="none" stroke="${S.dnaCol}" stroke-width="${f1(it.w)}" stroke-linejoin="round" stroke-linecap="round"/>` +
-        (soft ? `<polyline points="${pl(it.seg)}" fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="${f1(it.w * 0.2)}" stroke-linecap="round" stroke-linejoin="round" transform="translate(${f1(-it.w * 0.15)},${f1(-it.w * 0.17)})"/>` : '') + '</g>');
+      const id = it.rung ? `${tag}_bp_${++nb}` : it.name ? `${tag}_DNA_${it.name}_${(np[it.name] = (np[it.name] || 0) + 1)}` : `${tag}_DNA_${++nd}`;
+      const col = it.col || S.dnaCol, edge = it.col ? mix(it.col, '#000000', 0.5) : dnaEdge, ew = it.col ? Math.max(0.5, S.lw) : 1.2;
+      out.push(`<g id="${id}"><polyline points="${pl(it.seg)}" fill="none" stroke="${edge}" stroke-width="${f1(it.w + ew)}" stroke-linejoin="round" stroke-linecap="round"/>` +
+        `<polyline points="${pl(it.fill)}" fill="none" stroke="${col}" stroke-width="${f1(it.w)}" stroke-linejoin="round" stroke-linecap="round"/>` +
+        (soft && !it.col ? `<polyline points="${pl(it.seg)}" fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="${f1(it.w * 0.2)}" stroke-linecap="round" stroke-linejoin="round" transform="translate(${f1(-it.w * 0.15)},${f1(-it.w * 0.17)})"/>` : '') + '</g>');
     } else if (it.k === 'tail') {
       const col = chainCol(it.c), d = openPath(it.pts);
       out.push(`<g id="${tag}_${esc(it.c.id)}_tail" opacity="${f1(it.a)}"><path d="${d}" fill="none" stroke="${mix(col, '#000000', 0.45)}" stroke-width="${f1(2.2 * it.w)}" stroke-linecap="round" stroke-linejoin="round"/>` +
@@ -676,7 +728,9 @@ function panel() {
 <details open><summary>${L('DNA / RNA', 'DNA / RNA')}</summary>
   <div class="r"><label><input id="dnaShow" type="checkbox"> ${L('描く', 'Show')}</label><input id="dnaCol" type="color"></div>
   <div class="r"><span class="l">${L('不透明度', 'Opacity')}</span><input id="dnaA" type="range" min="0.1" max="1" step="0.05"></div>
-  <div class="r"><span class="l">${L('太さ', 'Width')} <b id="dnaWV"></b> Å</span><input id="dnaW" type="range" min="6" max="24" step="1"></div>
+  <div class="r"><span class="l">${L('描き方', 'Style')}</span><select id="dnaSty"><option value="helix">${L('二重らせん', 'Double helix')}</option><option value="tube">${L('筒（らせん軸）', 'Tube (helix axis)')}</option></select></div>
+  <div class="r" id="rDnaW"><span class="l">${L('太さ', 'Width')} <b id="dnaWV"></b> Å</span><input id="dnaW" type="range" min="6" max="24" step="1"></div>
+  <div class="r" id="rBbW"><span class="l">${L('鎖の太さ', 'Strand width')} <b id="bbWV"></b> Å</span><input id="bbW" type="range" min="1.5" max="8" step="0.1"></div>
   <p class="hint">${M.axes.length ? L(`二重らせん ${M.axes.length} 本、一本鎖 ${M.singles.length} 本`, `${M.axes.length} duplex(es), ${M.singles.length} single strand(s)`) : L('核酸はありません', 'No nucleic acid')}</p>
 </details>
 <details open><summary>${L('分子', 'Molecules')}</summary>
@@ -701,6 +755,7 @@ function panel() {
   };
   bind('sig', 'sigma', Number); bind('shade', 'shade'); bind('tail', 'tail'); bind('lw', 'lw', Number);
   bind('sideOn', 'side'); bind('dnaShow', 'dnaShow'); bind('dnaCol', 'dnaCol'); bind('dnaA', 'dnaA', Number); bind('dnaW', 'dnaW', Number);
+  bind('dnaSty', 'dnaSty'); bind('bbW', 'bbW', Number);
   bind('labels', 'labels'); bind('fs', 'fs', Number);
   if (M.hetKinds.length) { bind('hetShow', 'hetShow'); bind('hetLab', 'hetLab'); bind('hetR', 'hetR', Number); }
   sd.querySelectorAll('#hets .c').forEach(row => {
@@ -726,6 +781,8 @@ function panel() {
 function sync() {
   if (!$('sigV')) return;
   $('sigV').textContent = S.sigma.toFixed(1); $('dnaWV').textContent = S.dnaW;
+  $('bbWV').textContent = S.bbW.toFixed(1);
+  $('rDnaW').hidden = S.dnaSty !== 'tube'; $('rBbW').hidden = S.dnaSty === 'tube';
   if ($('hetRV')) $('hetRV').textContent = S.hetR.toFixed(1);
   document.querySelectorAll('[data-sig]').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.sig - S.sigma) < 0.05));
 }
