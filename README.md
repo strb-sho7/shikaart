@@ -16,10 +16,11 @@ in the Methods.
   Proteins and nucleic acids are drawn as shapes; cofactors, ligands and ions as marks.
 - **Abstraction slider** (σ, 1–12 Å) with three presets:
   - ① Blob — close to the molecular surface,
-  - ③ Illustration — smooth shapes with gloss and shade,
+  - ③ Illustration — smooth shapes,
   - ⑤ Schematic — simple blobs.
-  Each chain is one outline: its atoms projected on the screen, blurred by σ, and cut at the level that keeps the
-  area of the chain's real silhouette, so sizes stay true while detail goes.
+  Each chain is one outline: its silhouette on the screen (atoms as discs, holes filled), blurred by σ, and cut at the
+  level that keeps the silhouette's area, so sizes stay true while detail goes. Fills are matte by default; gloss and
+  shade can be switched on, and the older outline from the atom density can still be chosen.
 - **Tails**: flexible terminal tails are part of the blob at ①, become lines (cross-fading at σ 2–3 Å) that get
   thinner and fainter, and disappear at ⑤. They can also be fixed as blob, lines or hidden.
 - **DNA / RNA** as a double helix (each strand a line through its phosphates, one rung per base pair, a short

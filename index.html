@@ -81,7 +81,7 @@ function status(msg, err) { const s = $('status'); s.textContent = msg; s.classN
    M: the molecule as read (chains with atoms, CA traces, nucleotides; derived duplex axes).
    S: the settings of the figure, saved per structure name. */
 let M = null;
-const DEF = { sigma: 1.2, shade: 'auto', tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
+const DEF = { sigma: 1.2, shade: 'flat', outl: 'sil', tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
   side: true, labels: true, fs: 5.5, lw: 0.8, R: null, ch: {}, lab: {},
   hetShow: true, hetR: 2.2, hetLab: false, het: {} };
 let S = JSON.parse(JSON.stringify(DEF));
@@ -425,6 +425,52 @@ function silhouetteArea(key, P) {
   return a;
 }
 
+/* The chain's solid silhouette (atoms as 2.4 A discs, holes filled) on the fine grid of the frame.
+   Blurring this instead of the atom density gives outlines that follow the real edge and only round it
+   off; the density made lumps and notches wherever atoms were sparse, which read as fake relief. */
+const maskCache = new Map();
+function solidMask(key, P, box) {
+  if (maskCache.has(key)) return maskCache.get(key);
+  const g = box.g, W = Math.ceil((box.x1 - box.x0) / g) + 1, H = Math.ceil((box.y1 - box.y0) / g) + 1;
+  const r = 2.4, rr = Math.ceil(r / g), occ = new Uint8Array(W * H);
+  for (const [x, y] of P) {
+    const ci = Math.round((x - box.x0) / g), cj = Math.round((y - box.y0) / g);
+    for (let dj = -rr; dj <= rr; dj++) { const j = cj + dj; if (j < 0 || j >= H) continue;
+      for (let di = -rr; di <= rr; di++) { const i = ci + di; if (i >= 0 && i < W && di * di + dj * dj <= (r / g) ** 2) occ[j * W + i] = 1; } }
+  }
+  const out = new Uint8Array(W * H), st = [];
+  for (let i = 0; i < W; i++) st.push(i, (H - 1) * W + i);
+  for (let j = 0; j < H; j++) st.push(j * W, j * W + W - 1);
+  while (st.length) {
+    const k = st.pop(); if (out[k] || occ[k]) continue; out[k] = 1;
+    const i = k % W, j = (k - i) / W;
+    if (i > 0) st.push(k - 1); if (i < W - 1) st.push(k + 1); if (j > 0) st.push(k - W); if (j < H - 1) st.push(k + W);
+  }
+  const m = { W, H, f: Float32Array.from(out, v => 1 - v) };
+  if (maskCache.size > 400) maskCache.clear();  // every turn of the view adds entries
+  maskCache.set(key, m);
+  return m;
+}
+// the fine mask averaged onto a coarser grid (cell fractions), so large blurs stay cheap
+function poolMask(m, box, g, W, H) {
+  const f = new Float32Array(W * H), s = box.g / g, w = s * s;
+  for (let j = 0; j < m.H; j++) for (let i = 0; i < m.W; i++) {
+    const v = m.f[j * m.W + i]; if (!v) continue;
+    const I = Math.min(W - 1, Math.floor(i * s)), J = Math.min(H - 1, Math.floor(j * s));
+    f[J * W + I] += v * w;
+  }
+  return f;
+}
+// Taubin smoothing of a closed contour: takes off the grid's small wiggles without shrinking the shape
+function fair(l, g) {
+  let p = l.map(q => q.slice());
+  const n = p.length; if (n < 8) return p;
+  for (let it = 0; it < 6; it++) for (const k of [0.5, -0.53]) {
+    p = p.map((q, i) => { const a = p[(i - 1 + n) % n], b = p[(i + 1) % n]; return [q[0] + k * ((a[0] + b[0]) / 2 - q[0]), q[1] + k * ((a[1] + b[1]) / 2 - q[1])]; });
+  }
+  return p;
+}
+
 function blur(f, W, H, s) {  // separable Gaussian, s in grid units
   if (s < 0.3) return f;
   const r = Math.ceil(3 * s), k = new Float32Array(2 * r + 1);
@@ -445,12 +491,15 @@ function chainShape(c, pr, Rkey, sigma, trim, box) {
   // coarser grids for larger blur keep the cost flat; the spline hides the pixels
   const g = Math.max(box.g, sigma / 2.5);
   const W = Math.ceil((box.x1 - box.x0) / g) + 1, H = Math.ceil((box.y1 - box.y0) / g) + 1;
-  const f = new Float32Array(W * H);
-  for (const [x, y] of P) {  // bilinear splat
-    const u = (x - box.x0) / g, v = (y - box.y0) / g, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-    if (i < 0 || j < 0 || i + 1 >= W || j + 1 >= H) continue;
-    f[j * W + i] += (1 - fu) * (1 - fv); f[j * W + i + 1] += fu * (1 - fv); f[(j + 1) * W + i] += (1 - fu) * fv; f[(j + 1) * W + i + 1] += fu * fv;
-  }
+  let f;
+  if (S.outl === 'dens') {
+    f = new Float32Array(W * H);
+    for (const [x, y] of P) {  // bilinear splat
+      const u = (x - box.x0) / g, v = (y - box.y0) / g, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+      if (i < 0 || j < 0 || i + 1 >= W || j + 1 >= H) continue;
+      f[j * W + i] += (1 - fu) * (1 - fv); f[j * W + i + 1] += fu * (1 - fv); f[(j + 1) * W + i] += (1 - fu) * fv; f[(j + 1) * W + i + 1] += fu * fv;
+    }
+  } else f = poolMask(solidMask(c.id + '|' + (idx ? 1 : 0) + '|' + Rkey, P, box), box, g, W, H);
   const d = blur(f, W, H, sigma / g);
   const k = Math.max(1, Math.min(W * H - 1, Math.round(A / (g * g))));
   const sorted = Float32Array.from(d).sort();
@@ -459,7 +508,7 @@ function chainShape(c, pr, Rkey, sigma, trim, box) {
   const loops = march(d, W, H, lev)
     .map(l => l.map(([i, j]) => [box.x0 + i * g, box.y0 + j * g]))
     .filter(l => Math.abs(area(l)) >= minA)
-    .map(l => { const s = simplify([...l, l[0]], Math.max(0.15, 0.25 * g)); s.pop(); return s; });
+    .map(l => { const s = simplify([...fair(l, g), l[0]], Math.max(0.15, 0.25 * g)); s.pop(); return s; });
   let cx = 0, cy = 0; for (const p of P) { cx += p[0]; cy += p[1]; }
   return { d: loops.map(closedPath).join(''), z: zs / n, cx: cx / n, cy: cy / n };
 }
@@ -478,7 +527,8 @@ function tailStage(sig) {
   const u = (sig - 3) / 7;
   return { blob: 0, line: 1 - 0.8 * u ** 1.5, w: 1 - 0.7 * u };
 }
-const shadeOn = sig => S.shade === 'soft' || (S.shade === 'auto' && sig > 2.5 && sig < 9);
+// matte unless asked: the relief filter made the shapes look falsely three-dimensional
+const shadeOn = sig => S.shade === 'soft';
 
 /* ---------- drawing ---------- */
 function bounds(pr) {
@@ -714,7 +764,9 @@ function panel() {
   <div class="r"><span class="l">σ <b id="sigV"></b> Å</span><input id="sig" type="range" min="1" max="12" step="0.1"></div>
   <p class="hint">${L('左ほど構造そのまま、右ほど単純な塊になります。大きさは保たれます。', 'Left: close to the surface; right: simple blobs. Sizes are kept.')}</p>
   <div class="r"><span class="l">${L('陰影', 'Shading')}</span><select id="shade">
-    <option value="auto">${L('自動（③付近だけ）', 'Auto (around ③)')}</option><option value="flat">${L('べた塗り', 'Flat')}</option><option value="soft">${L('つやと陰影', 'Soft')}</option></select></div>
+    <option value="flat">${L('つや消し（べた塗り）', 'Matte (flat)')}</option><option value="soft">${L('つやと陰影', 'Soft')}</option></select></div>
+  <div class="r"><span class="l">${L('輪郭の元', 'Outline from')}</span><select id="outl">
+    <option value="sil">${L('分子の外形', 'Silhouette')}</option><option value="dens">${L('原子の密度（旧）', 'Atom density (old)')}</option></select></div>
   <div class="r"><span class="l">${L('尾部', 'Tails')}</span><select id="tail">
     <option value="auto">${L('自動（塊→線→なし）', 'Auto (blob → line → none)')}</option><option value="blob">${L('塊に含める', 'In the blob')}</option>
     <option value="line">${L('線で描く', 'As lines')}</option><option value="hide">${L('描かない', 'Hidden')}</option></select></div>
@@ -753,7 +805,7 @@ function panel() {
     const e = $(id); if (e.type === 'checkbox') e.checked = S[k]; else e.value = S[k];
     e.addEventListener(e.type === 'range' ? 'input' : 'change', () => { S[k] = e.type === 'checkbox' ? e.checked : conv(e.value); sync(); draw(); });
   };
-  bind('sig', 'sigma', Number); bind('shade', 'shade'); bind('tail', 'tail'); bind('lw', 'lw', Number);
+  bind('sig', 'sigma', Number); bind('shade', 'shade'); bind('outl', 'outl'); bind('tail', 'tail'); bind('lw', 'lw', Number);
   bind('sideOn', 'side'); bind('dnaShow', 'dnaShow'); bind('dnaCol', 'dnaCol'); bind('dnaA', 'dnaA', Number); bind('dnaW', 'dnaW', Number);
   bind('dnaSty', 'dnaSty'); bind('bbW', 'bbW', Number);
   bind('labels', 'labels'); bind('fs', 'fs', Number);
@@ -793,12 +845,13 @@ function save() { try { localStorage.setItem(keyOf(), JSON.stringify(S)); } catc
 function restore() {
   S = JSON.parse(JSON.stringify(DEF));
   try { const s = JSON.parse(localStorage.getItem(keyOf()) || 'null'); if (s) Object.assign(S, s); } catch (e) {}
+  if (S.shade === 'auto') S.shade = 'flat';  // layouts saved before the matte default
 }
 
 async function open(src, name) {
   try {
     const m = await readStructure(src, name);
-    M = m; silCache.clear(); restore();
+    M = m; silCache.clear(); maskCache.clear(); restore();
     $('name').textContent = name; $('empty').hidden = true;
     panel(); draw();
   } catch (e) { console.error(e); status(L('読み込めませんでした: ', 'Could not load: ') + (e.message || e), true); }

@@ -49,12 +49,14 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
   These axes are the "tube" style (`S.dnaSty`); the default 'helix' draws `m.strands` (a line through the P atoms,
   split at breaks > 9 Å, Catmull-Rom in 3D, pieces of one nucleotide, width `S.bbW`), `m.rungs` (C4′–C4′ per base pair)
   and `m.stubs` (C4′ → base-ring centre of unpaired nucleotides). SVG ids `<tag>_DNA_<chain>_<k>_<n>`, `<tag>_bp_<n>`.
-- Outlines: `chainShape` — projected atoms are splatted on a grid (`box.g`, coarser for larger σ), blurred
-  (`blur`), and cut by `march` (marching squares) at the level that keeps the area of the chain's real silhouette
-  (`silhouetteArea`: 2.4 Å discs, holes filled). Then `simplify` and `closedPath` (Catmull-Rom → Béziers).
+- Outlines: `chainShape` — by default (`S.outl` 'sil') the chain's solid silhouette (`solidMask`: 2.4 Å discs on the
+  frame's grid, holes filled, cached in `maskCache`; `poolMask` to the coarser grid) is blurred; the old way ('dens')
+  splats the projected atoms (`box.g`, coarser for larger σ) and blurs them (`blur`); either is cut by `march` (marching squares) at the level that keeps the area of the chain's real silhouette
+  (`silhouetteArea`: 2.4 Å discs, holes filled). Then `fair` (Taubin smoothing), `simplify` and `closedPath` (Catmull-Rom → Béziers).
 - Abstraction: one value `S.sigma` (1–12 Å). Presets ① 1.2, ③ 5, ⑤ 10 Å (`PRESETS`). `tailStage` maps σ to the
   tail look in "auto": blob (< 2), cross-fade (2–3; the full shape fades under the trimmed one), lines that get
-  thinner and fainter (3–10), none (≥ 10). `shadeOn`: the SVG filter `#soft` (specular light + inner shade).
+  thinner and fainter (3–10), none (≥ 10). `shadeOn`: the SVG filter `#soft` (specular light + inner shade), only when `S.shade` is 'soft';
+  matte is the default (the owner found the relief fake; old 'auto' layouts are read as 'flat').
 - Drawing: `panelSVG` (painter's order by mean depth: chains, tails just under their own chain, DNA in pieces of
   4 points whose fills overlap so the joints do not show); see-through DNA (`S.dnaA < 1`) is one group drawn last.
   `svgText` puts the front view and, if `S.side`, the view turned 90° (`sideOf`) side by side. Units are Å.
