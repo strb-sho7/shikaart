@@ -38,8 +38,8 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 
 - State: `M` (the molecule as read), `S` (settings; saved per structure name in localStorage
   `shikaart_layout:<name>`). Defaults in `DEF`.
-- Reading: `readStructure` (NGL `autoLoad`, model 1, protein and nucleic-acid heavy atoms; ligands and ions are left
-  out for now). Copies of one molecule (`same`: ≥ 90 % identical residue names at shared residue numbers) share a
+- Reading: `readStructure` (NGL `autoLoad`, model 1, protein and nucleic-acid heavy atoms; other residues but water
+  become `M.hets`, one per residue with its centre `x` and id `<rn>_<chain><resno>`, kinds in `M.hetKinds`). Copies of one molecule (`same`: ≥ 90 % identical residue names at shared residue numbers) share a
   hue from `HUES`; the first copy is darker, the last lighter. Default view `R0`: down the shortest principal axis,
   always right-handed (never a mirror image).
 - Tails: `findCores` — the core of a chain is one continuous stretch that starts and ends with 10 crowded residues
@@ -55,6 +55,9 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 - Drawing: `panelSVG` (painter's order by mean depth: chains, tails just under their own chain, DNA in pieces of
   4 points whose fills overlap so the joints do not show); see-through DNA (`S.dnaA < 1`) is one group drawn last.
   `svgText` puts the front view and, if `S.side`, the view turned 90° (`sideOf`) side by side. Units are Å.
+- Cofactor marks: `hetMarks` (called at the end of `panelSVG`, drawn over every shape; groups `<tag>_ligands` →
+  `<tag>_lig_<rn>` → one circle per residue). Per kind `S.het[rn]` {hide, col, label}; `HET_NOISE` kinds start hidden
+  (`hetOn`); `S.hetShow`, `S.hetR` (radius, Å), `S.hetLab` (names, label keys `<tag>:h:<id>`). Symbol sets are not done.
 - View and labels: `turn` (rotation about a screen axis), `hookSvg` (drag the drawing to turn it, with a CA preview
   on `#prev`; drag a label to move it, offsets in `S.lab`).
 - Panel: `panel()`; export: `exportSvg`, `exportPng` (3× the nominal size, 12 px/Å).
@@ -82,7 +85,7 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 
 - Take the view from ShikaMol (the orientation set there), and a "ShikaArt" button in ShikaMol.
 - Domains instead of whole chains (ranges set by hand or from ShikaMol), and tail ranges set by residue numbers.
-- Ligands, ions and cofactors; marks for damaged nucleotides; arrows and text for mechanism panels.
+- Symbol sets for the cofactor marks (cube, diamond, hexagons …; user SVGs); marks for damaged nucleotides; arrows and text for mechanism panels.
 - Several states side by side (storyboard), from superposed structures.
 - A better depth order where chains interleave (split chains, or clip where they cross).
 - Licence: not chosen yet; ask the owner.

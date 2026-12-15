@@ -33,9 +33,10 @@ aside summary { font-weight: 600; cursor: pointer; }
 .r input[type=range] { flex: 1; min-width: 80px; }
 .hint { color: var(--sub); font-size: 12px; margin: 4px 0; }
 .presets button { flex: 1; padding: 4px 2px; }
-#chains .c { display: flex; align-items: center; gap: 5px; margin: 3px 0; }
-#chains .c input[type=text] { width: 78px; }
-#chains .c .id { width: 34px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chains .c, #hets .c { display: flex; align-items: center; gap: 5px; margin: 3px 0; }
+#chains .c input[type=text], #hets .c input[type=text] { width: 78px; }
+#hets .c .n { color: var(--sub); font-size: 12px; }
+#chains .c .id, #hets .c .id { width: 34px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #chains .ent { color: var(--sub); font-size: 12px; margin-top: 6px; }
 #view { flex: 1; position: relative; background: #fff; overflow: hidden; touch-action: none; }
 #view svg { width: 100%; height: 100%; display: block; cursor: grab; }
@@ -81,10 +82,16 @@ function status(msg, err) { const s = $('status'); s.textContent = msg; s.classN
    S: the settings of the figure, saved per structure name. */
 let M = null;
 const DEF = { sigma: 1.2, shade: 'auto', tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20,
-  side: true, labels: true, fs: 5.5, lw: 0.8, R: null, ch: {}, lab: {} };
+  side: true, labels: true, fs: 5.5, lw: 0.8, R: null, ch: {}, lab: {},
+  hetShow: true, hetR: 2.2, hetLab: false, het: {} };
 let S = JSON.parse(JSON.stringify(DEF));
 const PRESETS = [[1.2, L('① 塊', '① Blob')], [5, L('③ イラスト', '③ Illustration')], [10, L('⑤ 模式図', '⑤ Schematic')]];
 // One hue per kind of molecule (entity); copies of it get darker and lighter shades of that hue.
+// Buffer, cryoprotectant and precipitant molecules that rarely belong in a mechanism figure: hidden at first.
+const HET_NOISE = new Set(['GOL', 'EDO', 'PEG', 'PGE', 'PG4', '1PE', 'P6G', 'MPD', 'MRD', 'DMS', 'ACT', 'ACY', 'FMT', 'TRS', 'EPE',
+  'MES', 'BME', 'IPA', 'EOH', 'MOH', 'SO4', 'PO4', 'NO3', 'CL', 'BR', 'IOD', 'NA', 'K', 'UNX', 'UNL', 'CIT', 'TAR', 'IMD', 'BU3', 'PE4']);
+// Colours for the marks, one per kind of residue, in the order the kinds are met.
+const HET_COLS = ['#e8b400', '#d2542f', '#7a4fb5', '#2a9d8f', '#c2185b', '#5d7f2a', '#8d6e63', '#1f6fb2'];
 const HUES = ['#3b82c4', '#3fae6a', '#e6a23c', '#d9577a', '#8a6fd1', '#36b3ad', '#c9733d', '#7f9a2e', '#b65bb0', '#5b6fd9'];
 
 /* ---------- small helpers ---------- */
@@ -118,11 +125,18 @@ async function readStructure(src, name) {
   status(L('読み込み中…', 'Loading…'));
   const ext = typeof src === 'string' ? 'cif' : (/\.(cif|mmcif)(\.gz)?$/i.test(src.name) ? 'cif' : /\.bcif$/i.test(src.name) ? 'bcif' : 'pdb');
   const st = await NGL.autoLoad(src, { ext, compressed: typeof src !== 'string' && /\.gz$/i.test(src.name) ? 'gz' : false });
-  const chains = new Map();
+  const chains = new Map(), hets = new Map();
   st.eachAtom(a => {
     if (a.isWater() || a.element === 'H' || a.element === 'D') return;
     const prot = a.isProtein(), nuc = a.isNucleic();
-    if (!prot && !nuc) return;  // ligands and ions are left out for now
+    if (!prot && !nuc) {
+      // ligands, cofactors and ions: one mark per residue, at the centre of its atoms
+      const k = a.chainname + ':' + a.resno + (a.inscode || '') + ':' + a.resname;
+      let h = hets.get(k);
+      if (!h) { h = { rn: a.resname, ch: a.chainname, n: a.resno, ic: a.inscode || '', s: [0, 0, 0], na: 0 }; hets.set(k, h); }
+      h.s[0] += a.x; h.s[1] += a.y; h.s[2] += a.z; h.na++;
+      return;
+    }
     const key = a.chainname;
     let c = chains.get(key);
     if (!c) { c = { id: key, kind: prot ? 'prot' : 'na', xyz: [], res: [], resKey: new Map(), seq: [] }; chains.set(key, c); }
@@ -160,6 +174,11 @@ async function readStructure(src, name) {
     });
   }
   const m = { name, chains: list, prot: list.filter(c => c.kind === 'prot'), na: list.filter(c => c.kind === 'na') };
+  m.hets = [...hets.values()].map(h => ({ rn: h.rn, ch: h.ch, n: h.n, ic: h.ic, x: h.s.map(v => v / h.na), na: h.na,
+    id: `${h.rn}_${h.ch}${h.n}${h.ic}` }));
+  // kinds in the order met, each with its default colour
+  m.hetKinds = [];
+  for (const h of m.hets) if (!m.hetKinds.some(k => k.rn === h.rn)) m.hetKinds.push({ rn: h.rn, col: HET_COLS[m.hetKinds.length % HET_COLS.length] });
   findCores(m);
   findDuplexes(m);
   // centre and default view: look down the shortest principal axis (the flattest view)
@@ -505,10 +524,38 @@ function panelSVG(R, tag, ox) {
       }
     }
   }
+  const marks = hetMarks(pr, tag, labels);
   const w = box.x1 - box.x0, h = box.y1 - box.y0;
-  return { svg: `<g id="${tag}" transform="translate(${f1(ox - box.x0)},${f1(box.y1)})">${out.join('')}<g id="${tag}_labels">${labels.join('')}</g></g>`, w, h };
+  return { svg: `<g id="${tag}" transform="translate(${f1(ox - box.x0)},${f1(box.y1)})">${out.join('')}${marks}<g id="${tag}_labels">${labels.join('')}</g></g>`, w, h };
 }
 const chainCol = c => (S.ch[c.id] && S.ch[c.id].col) || c.col;
+
+/* Cofactors, ligands and ions as marks at their projected centres. They are drawn over every shape,
+   since most sit buried inside a protein and the figure is about where they are. Each mark is its own
+   named group inside one group per kind, so it can be swapped for a symbol by hand later. */
+const hetSet = rn => S.het[rn] || {};
+const hetOn = rn => { const s = hetSet(rn); return s.hide != null ? !s.hide : !HET_NOISE.has(rn); };
+const hetCol = k => hetSet(k.rn).col || k.col;
+const hetName = rn => { const s = hetSet(rn); return s.label != null ? s.label : rn; };
+function hetMarks(pr, tag, labels) {
+  if (!S.hetShow || !M.hets.length) return '';
+  const groups = [];
+  for (const k of M.hetKinds) {
+    if (!hetOn(k.rn)) continue;
+    const col = hetCol(k), r = S.hetR;
+    // farthest first, so nearer marks cover farther ones where they overlap
+    const hs = M.hets.filter(h => h.rn === k.rn).map(h => ({ h, p: pr(...h.x) })).sort((a, b) => a.p[2] - b.p[2]);
+    const g = hs.map(({ h, p }) => {
+      if (S.hetLab) {
+        const key = `${tag}:h:${h.id}`, off = S.lab[key] || [0, 0];
+        labels.push(`<text data-lab="${esc(key)}" x="${f1(p[0] + r * 1.3 + off[0])}" y="${f1(-p[1] + off[1] + S.fs * 0.3)}" font-size="${f1(S.fs * 0.8)}" font-family="Helvetica,Arial,sans-serif" fill="#222" stroke="#fff" stroke-width="${f1(S.fs * 0.18)}" paint-order="stroke">${esc(hetName(k.rn))}</text>`);
+      }
+      return `<circle id="${tag}_${esc(h.id)}" cx="${f1(p[0])}" cy="${f1(-p[1])}" r="${f1(r)}" fill="${col}" stroke="${mix(col, '#000000', 0.5)}" stroke-width="${f1(Math.max(0.25, r * 0.18))}"><title>${esc(`${h.rn} ${h.ch}${h.n}${h.ic}`)}</title></circle>`;
+    });
+    groups.push(`<g id="${tag}_lig_${esc(k.rn)}">${g.join('')}</g>`);
+  }
+  return `<g id="${tag}_ligands">${groups.join('')}</g>`;
+}
 
 // Turn the view 90 degrees about the horizontal screen axis, for the second panel.
 const sideOf = R => [R[0], R[2].map(v => -v), R[1]];
@@ -640,6 +687,13 @@ function panel() {
     return `<div class="c" data-c="${esc(c.id)}"><input type="checkbox" ${st.hide ? '' : 'checked'}><span class="id">${esc(c.id)}</span><input type="color" value="${chainCol(c)}"><input type="text" value="${esc(st.label != null ? st.label : c.id)}"></div>`;
   }).join('')).join('')}</div>
   <div class="r"><button id="bLabReset">${L('名前の位置を戻す', 'Reset label positions')}</button></div>
+</details>
+<details open><summary>${L('補因子・リガンド', 'Cofactors and ligands')}</summary>
+  ${M.hetKinds.length ? `<div class="r"><label><input id="hetShow" type="checkbox"> ${L('印を描く', 'Show marks')}</label><label><input id="hetLab" type="checkbox"> ${L('名前', 'Names')}</label></div>
+  <div class="r"><span class="l">${L('大きさ', 'Size')} <b id="hetRV"></b> Å</span><input id="hetR" type="range" min="0.8" max="6" step="0.2"></div>
+  <p class="hint">${L('座標の中心に印を置きます。緩衝液成分などは最初は隠しています。SVG では種類ごと・一つずつ名前の付いたグループになります。', 'A mark at the centre of each one. Buffer components start hidden. In the SVG, each kind and each mark is a named group.')}</p>
+  <div id="hets">${M.hetKinds.map(k => `<div class="c" data-h="${esc(k.rn)}"><input type="checkbox" ${hetOn(k.rn) ? 'checked' : ''}><span class="id">${esc(k.rn)}</span><input type="color" value="${hetCol(k)}"><input type="text" value="${esc(hetName(k.rn))}"><span class="n">× ${M.hets.filter(h => h.rn === k.rn).length}</span></div>`).join('')}</div>`
+  : `<p class="hint">${L('ありません', 'None')}</p>`}
 </details>`;
   const bind = (id, k, conv = v => v) => {
     const e = $(id); if (e.type === 'checkbox') e.checked = S[k]; else e.value = S[k];
@@ -648,6 +702,14 @@ function panel() {
   bind('sig', 'sigma', Number); bind('shade', 'shade'); bind('tail', 'tail'); bind('lw', 'lw', Number);
   bind('sideOn', 'side'); bind('dnaShow', 'dnaShow'); bind('dnaCol', 'dnaCol'); bind('dnaA', 'dnaA', Number); bind('dnaW', 'dnaW', Number);
   bind('labels', 'labels'); bind('fs', 'fs', Number);
+  if (M.hetKinds.length) { bind('hetShow', 'hetShow'); bind('hetLab', 'hetLab'); bind('hetR', 'hetR', Number); }
+  sd.querySelectorAll('#hets .c').forEach(row => {
+    const rn = row.dataset.h, st = () => S.het[rn] || (S.het[rn] = {});
+    const [cb, col, txt] = row.querySelectorAll('input');
+    cb.onchange = () => { st().hide = !cb.checked; draw(); };
+    col.oninput = () => { st().col = col.value; draw(); };
+    txt.oninput = () => { st().label = txt.value; draw(); };
+  });
   sd.querySelectorAll('[data-sig]').forEach(b => b.onclick = () => { S.sigma = +b.dataset.sig; $('sig').value = S.sigma; sync(); draw(); });
   sd.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const [a, d] = b.dataset.t.split(','); turn(a, +d); draw(); });
   $('bReset').onclick = () => { S.R = null; draw(); };
@@ -664,6 +726,7 @@ function panel() {
 function sync() {
   if (!$('sigV')) return;
   $('sigV').textContent = S.sigma.toFixed(1); $('dnaWV').textContent = S.dnaW;
+  if ($('hetRV')) $('hetRV').textContent = S.hetR.toFixed(1);
   document.querySelectorAll('[data-sig]').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.sig - S.sigma) < 0.05));
 }
 

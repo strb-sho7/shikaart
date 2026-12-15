@@ -13,7 +13,7 @@ in the Methods.
 ## Features
 
 - **Input**: a PDB ID (fetched from RCSB) or a structure file (PDB, mmCIF, BinaryCIF; drag and drop works).
-  Proteins and nucleic acids are drawn; ligands and ions are not yet.
+  Proteins and nucleic acids are drawn as shapes; cofactors, ligands and ions as marks.
 - **Abstraction slider** (σ, 1–12 Å) with three presets:
   - ① Blob — close to the molecular surface,
   - ③ Illustration — smooth shapes with gloss and shade,
@@ -27,6 +27,9 @@ in the Methods.
 - **Colours**: copies of one molecule share a hue, the first darker and the last lighter; each chain can be
   recoloured, hidden and renamed.
 - **View**: drag the drawing to turn it, or use the 15° and 90° buttons; a second view turned 90° can be placed beside it.
+- **Cofactors, ligands and ions**: a mark at the centre of each one, drawn over the shapes, with colour, size,
+  name and visibility per kind (buffer components such as glycerol and sulfate start hidden). In the SVG each kind
+  and each mark is a named group, so marks can be replaced by symbols by hand.
 - **Labels** can be dragged.
 - **Export**: SVG (one named path per chain, named groups for tails and DNA, for finishing in Illustrator or
   Inkscape) and PNG (12 px per Å).
