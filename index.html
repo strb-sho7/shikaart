@@ -512,8 +512,10 @@ function panelSVG(R, tag, ox) {
     else if (it.k === 'close') out.push('</g>');
     else if (it.k === 'dna') {
       const id = it.rung ? `${tag}_bp_${++nb}` : it.name ? `${tag}_DNA_${it.name}_${(np[it.name] = (np[it.name] || 0) + 1)}` : `${tag}_DNA_${++nd}`;
-      const col = it.col || S.dnaCol, edge = it.col ? edgeCol(it.col, 0.5) : dnaEdge, ew = it.col ? Math.max(0.5, S.lw) : 1.2;
-      out.push(`<g id="${id}"><polyline points="${pl(it.seg)}" fill="none" stroke="${edge}" stroke-width="${f1(it.w + ew)}" stroke-linejoin="round" stroke-linecap="round"/>` +
+      // the DNA's edge follows the outline setting: an under-stroke showing lw on each side of a strand, as wide as the
+      // proteins' lines (half that for the rungs inside the helix); none when the outline is off
+      const col = it.col || S.dnaCol, edge = it.col ? edgeCol(it.col, 0.5) : dnaEdge, ew = (it.col ? 1 : 2) * S.lw;
+      out.push(`<g id="${id}">${ew > 0 ? `<polyline points="${pl(it.seg)}" fill="none" stroke="${edge}" stroke-width="${f1(it.w + ew)}" stroke-linejoin="round" stroke-linecap="round"/>` : ''}` +
         `<polyline points="${pl(it.fill)}" fill="none" stroke="${col}" stroke-width="${f1(it.w)}" stroke-linejoin="round" stroke-linecap="round"/></g>`);
     }
   }
@@ -593,10 +595,11 @@ function colourEdges(list, tag, cuts = []) {
       const sh = { n, c: it.c, col: chainCol(it.c), cx, cy, r, has: (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r2 };
       shapes.push(sh); put(sh, cx - r, cy - r, cx + r, cy + r);
     } else if (it.k === 'dna' && S.dnaA >= 1) {
-      // DNA hides what lies under it; the edge stroke drawn round each piece is counted in
-      const hw = it.w / 2 + 0.6;
-      for (let a = 0; a + 1 < it.fill.length; a++) {
-        const [ax, ay] = it.fill[a], [bx, by] = it.fill[a + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+      // DNA hides what lies under it, out to the edge stroke drawn round each piece (along seg, as wide as panelSVG
+      // draws it: lw each side of a strand, half that for a rung). A wider guess cut protein lines short of the DNA.
+      const hw = (it.w + (it.col ? 1 : 2) * S.lw) / 2;
+      for (let a = 0; a + 1 < it.seg.length; a++) {
+        const [ax, ay] = it.seg[a], [bx, by] = it.seg[a + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
         const sh = { n, col: 'dna', has: (x, y) => { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)); return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 <= hw * hw; } };
         put(sh, Math.min(ax, bx) - hw, Math.min(ay, by) - hw, Math.max(ax, bx) + hw, Math.max(ay, by) + hw);
       }
@@ -628,11 +631,12 @@ function colourEdges(list, tag, cuts = []) {
     if (top(x - nx * eps, y - ny * eps) !== sh) return false;
     const ox = x + nx * eps, oy = y + ny * eps, o = top(ox, oy);
     if (!o) return enclosed(ox, oy) ? 0 : 2;
-    return o.col !== sh.col ? 1 : 0;  // 2: against the background
+    return o.col === 'dna' ? 3 : o.col !== sh.col ? 1 : 0;  // 2: against the background, 3: against DNA
   };
   // a short stretch against the background is part of the outer outline (a bead between two others);
   // only short ones between chains are dropped
-  const sliverOk = (keep, a, b) => { for (let t = a; t <= b; t++) if (keep[t % keep.length] === 2) return true; return false; };
+  // (and short ones against DNA: with a thick line, a bead peeking out beside a strand left a notch)
+  const sliverOk = (keep, a, b) => { for (let t = a; t <= b; t++) if (keep[t % keep.length] >= 2) return true; return false; };
   // runs of kept steps round a closed edge; a lone step in or out is noise
   const runs = keep => {
     const N = keep.length, k2 = keep.map((v, a) => !keep[(a - 1 + N) % N] === !keep[(a + 1) % N] ? !!keep[(a + 1) % N] : !!v);
@@ -771,7 +775,7 @@ function legendSVG(dx, dy) {
   if (S.dnaShow && M.na.length) {
     const rna = M.na.some(c => c.seq.some(n => ['A', 'U', 'G', 'C'].includes(n.trim())));
     const dna = M.na.some(c => c.seq.some(n => /^D[ATGCU]$/.test(n.trim())));
-    add(S.dnaCol, rna && dna ? 'DNA / RNA' : rna ? 'RNA' : 'DNA', edgeCol(S.dnaCol, 0.55), 0.6, S.dnaA, 'band');  // the DNA's edge shows half its 1.2 Å under-stroke
+    add(S.dnaCol, rna && dna ? 'DNA / RNA' : rna ? 'RNA' : 'DNA', edgeCol(S.dnaCol, 0.55), S.lw, S.dnaA, 'band');  // as wide as the DNA's edge in the figure
   }
   if (S.hetShow) for (const k of M.hetKinds) if (hetOn(k.rn)) add(hetCol(k), hetName(k.rn), mix(hetCol(k), '#000000', 0.5), 'het', 1, 'disc');
   if (!items.length) return null;
@@ -912,7 +916,7 @@ function panel() {
   <div class="r"><button data-t="z,-15">↺ 15°</button><button data-t="z,15">↻ 15°</button><button data-t="x,90">${L('上下 90°', 'Tilt 90°')}</button><button data-t="y,90">${L('左右 90°', 'Turn 90°')}</button></div>
   <div class="r"><button id="bReset">${L('最初の向き', 'Reset')}</button><label><input id="sideOn" type="checkbox"> ${L('90° 回した図も並べる', 'Add a view turned 90°')}</label></div>
   <div class="r"><span class="l">${L('色', 'Colours')}</span><select id="pal" style="flex:1"><option value="pastel">${L('パステル', 'Pastel')}</option><option value="okabe">Okabe–Ito</option><option value="default">${L('ShikaMol 標準', 'ShikaMol default')}</option><option value="mol">${L('分子ごとの濃淡', 'One hue per molecule')}</option></select><button id="palReset" title="${L('チェーンごとに変えた色を消して、パレットの色に戻します', 'Drop the colours set per chain and use the palette')}">${L('個別の色を消す', 'Clear own colours')}</button></div>
-  <div class="r"><span class="l">${L('輪郭線', 'Outline')}</span><input id="lw" type="range" min="0" max="2" step="0.1"><select id="lineCol" title="${L('輪郭線の色', 'Colour of the outlines')}"><option value="chain">${L('各色を濃く', 'Darker shade')}</option><option value="one">${L('濃い灰で統一', 'One dark grey')}</option></select></div>
+  <div class="r"><span class="l">${L('輪郭線', 'Outline')}</span><input id="lw" type="range" title="${L('タンパク質と DNA の輪郭線の太さ（0 で線なし）', 'Width of the outlines of proteins and DNA (0: none)')}" min="0" max="2" step="0.1"><select id="lineCol" title="${L('輪郭線の色', 'Colour of the outlines')}"><option value="chain">${L('各色を濃く', 'Darker shade')}</option><option value="one">${L('濃い灰で統一', 'One dark grey')}</option></select></div>
   <div class="r"><span class="l">${L('名前', 'Names')}</span><label><input id="labels" type="checkbox"> ${L('図の上に', 'On the molecules')}</label><label><input id="legendOn" type="checkbox"> ${L('凡例', 'Legend')}</label></div>
   <div class="r"><span class="l">${L('文字', 'Text')}</span><input id="fs" type="range" min="3" max="12" step="0.5"><button id="bLabReset" title="${L('ドラッグで動かした名前と凡例を元の位置に戻します', 'Put dragged names and the legend back')}">${L('位置を戻す', 'Reset places')}</button></div>
   <p class="hint">${L('名前と凡例はドラッグで動かせます。', 'Drag a name or the legend to move it.')}</p>
