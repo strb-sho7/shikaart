@@ -82,7 +82,7 @@ function status(msg, err) { const s = $('status'); s.textContent = msg; s.classN
    S: the settings of the figure, saved per structure name. */
 let M = null;
 const DEF = { sigma: 1.2, shade: 'flat', outl: 'sil', style: 'shape', beadR: 3.5, beadSoft: 0, tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
-  side: true, labels: true, fs: 5.5, lw: 0.8, R: null, ch: {}, lab: {},
+  side: true, labels: true, fs: 5.5, lw: 0.8, pal: 'pastel', R: null, ch: {}, lab: {},
   hetShow: true, hetR: 2.2, hetLab: false, het: {} };
 let S = JSON.parse(JSON.stringify(DEF));
 const PRESETS = [[1.2, L('① 塊', '① Blob')], [5, L('③ イラスト', '③ Illustration')], [10, L('⑤ 模式図', '⑤ Schematic')]];
@@ -92,6 +92,12 @@ const HET_NOISE = new Set(['GOL', 'EDO', 'PEG', 'PGE', 'PG4', '1PE', 'P6G', 'MPD
   'MES', 'BME', 'IPA', 'EOH', 'MOH', 'SO4', 'PO4', 'NO3', 'CL', 'BR', 'IOD', 'NA', 'K', 'UNX', 'UNL', 'CIT', 'TAR', 'IMD', 'BU3', 'PE4']);
 // Colours for the marks, one per kind of residue, in the order the kinds are met.
 const HET_COLS = ['#e8b400', '#d2542f', '#7a4fb5', '#2a9d8f', '#c2185b', '#5d7f2a', '#8d6e63', '#1f6fb2'];
+// one colour per chain from a palette, as in ShikaMol (the same lists), or 'mol': copies of one molecule share a hue
+const PALS = {
+  pastel: ['#8dd3c7', '#bebada', '#fb8072', '#80b1d3', '#fdb462', '#b3de69', '#fccde5', '#d9d9d9', '#bc80bd', '#ccebc5', '#ffed6f', '#ffffb3'],
+  okabe: ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#D55E00', '#CC79A7', '#999999'],
+  default: ['#33ff33', '#00ffff', '#ff80ff', '#ffff33', '#ff9999', '#8080ff', '#ff8c26', '#00bfbf', '#fcd1a5', '#cccccc', '#a6e6a6', '#3380cc']
+};
 const HUES = ['#3b82c4', '#3fae6a', '#e6a23c', '#d9577a', '#8a6fd1', '#36b3ad', '#c9733d', '#7f9a2e', '#b65bb0', '#5b6fd9'];
 
 /* ---------- small helpers ---------- */
@@ -618,12 +624,19 @@ function panelSVG(R, tag, ox) {
   const np = {}, pl = pts => pts.map(p => `${f1(p[0])},${f1(-p[1])}`).join(' ');
   // runs of discs of one chain share a group (named after the chain, numbered), so they can be
   // recoloured together by hand; the depth order still interleaves the chains
-  let bg = null; const bn = {};
-  const bClose = () => { if (bg) { out.push('</g>'); bg = null; } };
+  // The outline of a run is its discs (or soft pieces) stroked twice as wide under the run's fills: the fills
+  // hide the inner half and every seam inside the run, so a line shows only where the run is seen against
+  // the background or against what was drawn before it (another chain, or this chain further back).
+  let bg = null, run = []; const bn = {};
+  const bClose = () => {
+    if (!bg) return;
+    if (S.lw > 0) out.push(`<g id="${tag}_${esc(bg.id)}_${bn[bg.id]}_line" fill="none" stroke="${mix(chainCol(bg), '#000000', 0.45)}" stroke-width="${f1(2 * S.lw)}" stroke-linejoin="round">${run.join('')}</g>`);
+    out.push(...run, '</g>'); bg = null; run = [];
+  };
   for (const it of list) {
     if (it.k === 'bead') {
       if (bg !== it.c) { bClose(); bg = it.c; out.push(`<g id="${tag}_${esc(it.c.id)}_${(bn[it.c.id] = (bn[it.c.id] || 0) + 1)}" fill="${chainCol(it.c)}">`); }
-      out.push(it.d ? `<path d="${it.d}"/>` : `<circle cx="${f1(it.p[0])}" cy="${f1(-it.p[1])}" r="${f1(S.beadR)}"/>`);
+      run.push(it.d ? `<path d="${it.d}"/>` : `<circle cx="${f1(it.p[0])}" cy="${f1(-it.p[1])}" r="${f1(S.beadR)}"/>`);
       continue;
     }
     bClose();
@@ -657,7 +670,10 @@ function panelSVG(R, tag, ox) {
   const w = box.x1 - box.x0, h = box.y1 - box.y0;
   return { svg: `<g id="${tag}" transform="translate(${f1(ox - box.x0)},${f1(box.y1)})">${out.join('')}${marks}<g id="${tag}_labels">${labels.join('')}</g></g>`, w, h };
 }
-const chainCol = c => (S.ch[c.id] && S.ch[c.id].col) || c.col;
+// greys of a palette are left out when the structure has DNA or RNA, which is drawn in grey
+const isGrey = h => { const v = [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)); return Math.max(...v) - Math.min(...v) < 24; };
+const palList = () => { const P = PALS[S.pal]; return P && M.na.length ? P.filter(h => !isGrey(h)) : P; };
+const chainCol = c => { if (S.ch[c.id] && S.ch[c.id].col) return S.ch[c.id].col; const P = palList(); return P && c.kind === 'prot' ? P[M.prot.indexOf(c) % P.length] : c.col; };
 
 /* Beads joined softly: the chain is cut into pieces of a few residues; each piece is the outline of a
    blobby field (one Gaussian per CA) around its beads and two neighbours on each side, so the pieces
@@ -821,6 +837,7 @@ function panel() {
   <div class="r" id="rBead"><span class="l">${L('玉の大きさ', 'Bead size')} <b id="beadRV"></b> Å</span><input id="beadR" type="range" min="2" max="6" step="0.1"></div>
   <div class="r" id="rSoft"><span class="l">${L('つなぎ', 'Joins')} <b id="beadSoftV"></b></span><input id="beadSoft" type="range" min="0" max="4" step="0.1"></div>
   <p class="hint" id="hSoft">${L('0 で玉のまま。上げるほど隣の玉となめらかにつながります。', '0: plain beads. Higher: neighbouring beads join smoothly.')}</p>
+  <div class="r"><span class="l">${L('輪郭線', 'Outline')}</span><input id="lw" type="range" min="0" max="2" step="0.1"></div>
 </details>
 <details open id="secAbs"><summary>${L('抽象度', 'Abstraction')}</summary>
   <div class="r presets">${PRESETS.map(([s, t]) => `<button data-sig="${s}">${t}</button>`).join('')}</div>
@@ -833,7 +850,6 @@ function panel() {
   <div class="r"><span class="l">${L('尾部', 'Tails')}</span><select id="tail">
     <option value="auto">${L('自動（塊→線→なし）', 'Auto (blob → line → none)')}</option><option value="blob">${L('塊に含める', 'In the blob')}</option>
     <option value="line">${L('線で描く', 'As lines')}</option><option value="hide">${L('描かない', 'Hidden')}</option></select></div>
-  <div class="r"><span class="l">${L('輪郭線', 'Outline')}</span><input id="lw" type="range" min="0" max="2" step="0.1"></div>
 </details>
 <details open><summary>${L('向き', 'View')}</summary>
   <p class="hint">${L('図をドラッグすると回せます。', 'Drag the drawing to turn it.')}</p>
@@ -849,8 +865,9 @@ function panel() {
   <p class="hint">${M.axes.length ? L(`二重らせん ${M.axes.length} 本、一本鎖 ${M.singles.length} 本`, `${M.axes.length} duplex(es), ${M.singles.length} single strand(s)`) : L('核酸はありません', 'No nucleic acid')}</p>
 </details>
 <details open><summary>${L('分子', 'Molecules')}</summary>
+  <div class="r"><span class="l">${L('色', 'Colours')}</span><select id="pal"><option value="pastel">${L('パステル', 'Pastel')}</option><option value="okabe">Okabe–Ito</option><option value="default">${L('ShikaMol 標準', 'ShikaMol default')}</option><option value="mol">${L('分子ごとの濃淡', 'One hue per molecule')}</option></select><button id="palReset" title="${L('チェーンごとに変えた色を消して、パレットの色に戻します', 'Drop the colours set per chain and use the palette')}">${L('個別の色を消す', 'Clear own colours')}</button></div>
   <div class="r"><label><input id="labels" type="checkbox"> ${L('名前を表示', 'Labels')}</label><span class="l" style="width:auto">${L('文字', 'Size')}</span><input id="fs" type="range" min="3" max="12" step="0.5"></div>
-  <p class="hint">${L('同じ配列のチェーンは同じ色の濃淡になります。名前は図の上でドラッグできます。', 'Copies of one molecule share a hue. Drag a label to move it.')}</p>
+  <p class="hint">${S.pal === 'mol' ? L('同じ配列のチェーンは同じ色の濃淡になります。', 'Copies of one molecule share a hue. ') : L('チェーンごとにパレットの色を順に使います。', 'Each chain takes the next palette colour. ')}${L('名前は図の上でドラッグできます。', 'Drag a label to move it.')}</p>
   <div id="chains">${[...ent.values()].map(cs => `<div class="ent">${L('分子', 'Molecule')} ${esc(cs[0].id)}（${cs[0].res.length} ${L('残基', 'residues')}）× ${cs.length}</div>` + cs.map(c => {
     const st = S.ch[c.id] || {};
     return `<div class="c" data-c="${esc(c.id)}"><input type="checkbox" ${st.hide ? '' : 'checked'}><span class="id">${esc(c.id)}</span><input type="color" value="${chainCol(c)}"><input type="text" value="${esc(st.label != null ? st.label : c.id)}"></div>`;
@@ -872,6 +889,10 @@ function panel() {
   bind('sideOn', 'side'); bind('dnaShow', 'dnaShow'); bind('dnaCol', 'dnaCol'); bind('dnaA', 'dnaA', Number); bind('dnaW', 'dnaW', Number);
   bind('dnaSty', 'dnaSty'); bind('bbW', 'bbW', Number);
   bind('labels', 'labels'); bind('fs', 'fs', Number);
+  // the chain list shows the colours and the hint names the scheme, so the panel is made again
+  $('pal').value = S.pal;
+  $('pal').addEventListener('change', e => { S.pal = e.target.value; panel(); draw(); });
+  $('palReset').addEventListener('click', () => { for (const k in S.ch) delete S.ch[k].col; panel(); draw(); });
   if (M.hetKinds.length) { bind('hetShow', 'hetShow'); bind('hetLab', 'hetLab'); bind('hetR', 'hetR', Number); }
   sd.querySelectorAll('#hets .c').forEach(row => {
     const rn = row.dataset.h, st = () => S.het[rn] || (S.het[rn] = {});
