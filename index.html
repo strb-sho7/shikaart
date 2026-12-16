@@ -689,12 +689,23 @@ function svgText() {
 /* A legend of colour swatches and names, as in ShikaMol's chain legend: for figures where names written on
    the molecules would crowd them. Chains sharing a colour and a name are listed once. It is one group,
    "legend", dragged as a whole (offset S.lab.legend). */
+// chain IDs in reading order: A … Z, a … z, then AA; numbers by value (2 before 10), after letters as the PDB hands out IDs
+function chainCmp(a, b) {
+  const t = s => String(s).match(/\d+|\D+/g) || [], x = t(a), y = t(b);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const p = x[i], q = y[i], dp = /^\d/.test(p), dq = /^\d/.test(q);
+    const c = dp && dq ? +p - +q : dp !== dq ? (dp ? 1 : -1) : p.length - q.length || (p < q ? -1 : p > q ? 1 : 0);
+    if (c) return c;
+  }
+  return x.length - y.length;
+}
 function legendSVG(dx, dy) {
   const items = [], seen = new Set();
   // each swatch carries the edge its molecule has in the figure (colour and width), so the two read as one
   // shapes tell kinds apart: a square for a chain, a band for DNA/RNA, a disc for a cofactor (its mark in the figure)
   const add = (col, name, edge, ew, op = 1, sh = 'sq') => { const k = col + '|' + name; if (!seen.has(k)) { seen.add(k); items.push([col, name, edge, ew, op, sh]); } };
-  for (const c of M.prot) { const st = S.ch[c.id] || {}; if (!st.hide) add(chainCol(c), st.label != null ? st.label : c.id, mix(chainCol(c), '#000000', 0.45), S.lw); }
+  // chains by chain ID, as in ShikaMol's and ShikaPlot's legends (the file's order read as random); colours keep the file's order
+  for (const c of M.prot.slice().sort((x, y) => chainCmp(x.id, y.id))) { const st = S.ch[c.id] || {}; if (!st.hide) add(chainCol(c), st.label != null ? st.label : c.id, mix(chainCol(c), '#000000', 0.45), S.lw); }
   if (S.dnaShow && M.na.length) {
     const rna = M.na.some(c => c.seq.some(n => ['A', 'U', 'G', 'C'].includes(n.trim())));
     const dna = M.na.some(c => c.seq.some(n => /^D[ATGCU]$/.test(n.trim())));
