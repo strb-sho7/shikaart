@@ -35,8 +35,13 @@ button.sw { width: 30px; height: 22px; padding: 0; border: 1px solid var(--line)
 #pop .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 main { flex: 1; display: flex; min-height: 0; }
 aside { width: var(--sw); flex: none; overflow: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 6px 10px 20px; }
-aside details { border-bottom: 1px solid var(--line); padding: 6px 0; }
-aside summary { font-weight: 600; cursor: pointer; }
+aside .glob { border-bottom: 1px solid var(--line); padding: 4px 0 8px; }
+aside .gh { font-weight: 600; margin: 2px 0 4px; }
+aside .sub { color: var(--sub); margin: 6px 0 0; }
+aside .glob button { padding: 4px 8px; }
+aside .tabs { display: flex; gap: 2px; margin: 10px 0 6px; border-bottom: 1px solid var(--line); }
+aside .tabs button { flex: 1; border: 0; border-radius: 6px 6px 0 0; background: transparent; color: var(--sub); padding: 6px 4px; }
+aside .tabs button.on { background: var(--line); color: inherit; font-weight: 600; }
 .r { display: flex; align-items: center; gap: 6px; margin: 5px 0; flex-wrap: wrap; }
 .r > span.l { width: 78px; color: var(--sub); flex: none; }
 .r input[type=range] { flex: 1; min-width: 80px; }
@@ -91,7 +96,7 @@ function status(msg, err) { const s = $('status'); s.textContent = msg; s.classN
    S: the settings of the figure, saved per structure name. */
 let M = null;
 const DEF = { beadR: 3.5, beadSoft: 0, dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
-  side: true, labels: true, fs: 5.5, lw: 0.8, pal: 'pastel', R: null, ch: {}, lab: {},
+  side: true, labels: true, legend: false, fs: 5.5, lw: 0.8, pal: 'pastel', R: null, ch: {}, lab: {},
   hetShow: true, hetR: 2.2, hetLab: false, het: {} };
 let S = JSON.parse(JSON.stringify(DEF));
 // One hue per kind of molecule (entity); copies of it get darker and lighter shades of that hue.
@@ -669,7 +674,48 @@ function svgText() {
   const R = rot(), A = panelSVG(R, 'front', 0);
   let w = A.w, h = A.h, body = A.svg;
   if (S.side) { const B = panelSVG(sideOf(R), 'side', A.w + 10); body += B.svg; w += 10 + B.w; h = Math.max(h, B.h); }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(w)} ${f1(h)}" width="${Math.round(w * 4)}" height="${Math.round(h * 4)}"><rect width="100%" height="100%" fill="#fff"/>${body}</svg>`;
+  // the legend may be dragged anywhere, so the page grows to hold it wherever it is
+  let x0 = 0, y0 = 0, x1 = w, y1 = h;
+  if (S.legend) {
+    const G = legendSVG(w + 6, 2);
+    if (G) { body += G.svg; x0 = Math.min(x0, G.x - 1); y0 = Math.min(y0, G.y - 1); x1 = Math.max(x1, G.x + G.w + S.fs * 0.5); y1 = Math.max(y1, G.y + G.h + 1); }
+  }
+  const W = x1 - x0, H = y1 - y0;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f1(x0)} ${f1(y0)} ${f1(W)} ${f1(H)}" width="${Math.round(W * 4)}" height="${Math.round(H * 4)}"><rect x="${f1(x0)}" y="${f1(y0)}" width="${f1(W)}" height="${f1(H)}" fill="#fff"/>${body}</svg>`;
+}
+
+/* A legend of colour swatches and names, as in ShikaMol's chain legend: for figures where names written on
+   the molecules would crowd them. Chains sharing a colour and a name are listed once. It is one group,
+   "legend", dragged as a whole (offset S.lab.legend). */
+function legendSVG(dx, dy) {
+  const items = [], seen = new Set();
+  // each swatch carries the edge its molecule has in the figure (colour and width), so the two read as one
+  // shapes tell kinds apart: a square for a chain, a band for DNA/RNA, a disc for a cofactor (its mark in the figure)
+  const add = (col, name, edge, ew, op = 1, sh = 'sq') => { const k = col + '|' + name; if (!seen.has(k)) { seen.add(k); items.push([col, name, edge, ew, op, sh]); } };
+  for (const c of M.prot) { const st = S.ch[c.id] || {}; if (!st.hide) add(chainCol(c), st.label != null ? st.label : c.id, mix(chainCol(c), '#000000', 0.45), S.lw); }
+  if (S.dnaShow && M.na.length) {
+    const rna = M.na.some(c => c.seq.some(n => ['A', 'U', 'G', 'C'].includes(n.trim())));
+    const dna = M.na.some(c => c.seq.some(n => /^D[ATGCU]$/.test(n.trim())));
+    add(S.dnaCol, rna && dna ? 'DNA / RNA' : rna ? 'RNA' : 'DNA', mix(S.dnaCol, '#000000', 0.55), 0.6, S.dnaA, 'band');  // the DNA's edge shows half its 1.2 Å under-stroke
+  }
+  if (S.hetShow) for (const k of M.hetKinds) if (hetOn(k.rn)) add(hetCol(k), hetName(k.rn), mix(hetCol(k), '#000000', 0.5), 'het', 1, 'disc');
+  if (!items.length) return null;
+  const fs = S.fs, row = fs * 1.45, r = fs * 0.42, off = S.lab.legend || [0, 0];
+  const x = dx + fs * 0.5 + off[0], y = dy + off[1];
+  // many chains (a ribosome, a large complex) would make one tall column: past 12 entries it wraps into columns
+  const nc = Math.ceil(items.length / 12), per = Math.ceil(items.length / nc);
+  const cw = r * 2 + fs * 0.5 + Math.max(...items.map(([, n]) => n.length)) * fs * 0.62, gap = fs * 1.2;
+  const w = nc * cw + (nc - 1) * gap, h = per * row;
+  const rows = items.map(([col, name, edge, ew, op, sh], i) => {
+    const sw = ew === 'het' ? Math.max(0.25, r * 0.18) : ew, line = sw > 0 ? ` stroke="${edge}" stroke-width="${f1(sw)}"` : '';
+    const x = Math.floor(i / per) * (cw + gap), y = (i % per) * row + row / 2;
+    const at = `fill="${col}"${line}${op < 1 ? ` opacity="${op}"` : ''}`;
+    const mark = sh === 'disc' ? `<circle cx="${f1(x + r)}" cy="${f1(y)}" r="${f1(r)}" ${at}/>`
+      : sh === 'band' ? `<rect x="${f1(x - r * 0.15)}" y="${f1(y - r * 0.5)}" width="${f1(r * 2.3)}" height="${f1(r)}" rx="${f1(r * 0.5)}" ${at}/>`
+      : `<rect x="${f1(x + r * 0.1)}" y="${f1(y - r * 0.9)}" width="${f1(r * 1.8)}" height="${f1(r * 1.8)}" rx="${f1(r * 0.3)}" ${at}/>`;
+    return `<g id="legend_${i}">${mark}<text x="${f1(x + r * 2 + fs * 0.5)}" y="${f1(y + fs * 0.35)}" font-size="${fs}" font-family="Helvetica,Arial,sans-serif" fill="#222">${esc(name)}</text></g>`;
+  }).join('');
+  return { svg: `<g id="legend" data-lab="legend" transform="translate(${f1(x)},${f1(y)})" style="cursor:move"><rect width="${f1(w)}" height="${f1(h)}" fill="#fff" fill-opacity="0"/>${rows}</g>`, x, y, w, h };
 }
 
 let drawPending = 0;
@@ -705,8 +751,9 @@ function hookSvg(svg) {
   let drag = null;
   const pt = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
   svg.addEventListener('pointerdown', e => {
-    const lab = e.target.closest('text[data-lab]');
+    const lab = e.target.closest('[data-lab]');
     svg.setPointerCapture(e.pointerId);
+    if (lab && lab.tagName === 'g') { const m = lab.getAttribute('transform').match(/[-\d.]+/g); drag = { lab, grp: 1, key: lab.dataset.lab, p: pt(e), x: +m[0], y: +m[1] }; return; }
     if (lab) { drag = { lab, key: lab.dataset.lab, p: pt(e), x: +lab.getAttribute('x'), y: +lab.getAttribute('y') }; return; }
     drag = { rot: 1, x: e.clientX, y: e.clientY, R0: rot().map(r => r.slice()) };
     svg.classList.add('drag');
@@ -715,7 +762,9 @@ function hookSvg(svg) {
     if (!drag) return;
     if (drag.lab) {
       const p = pt(e), dx = p.x - drag.p.x, dy = p.y - drag.p.y;
-      drag.lab.setAttribute('x', f1(drag.x + dx)); drag.lab.setAttribute('y', f1(drag.y + dy)); drag.d = [dx, dy];
+      if (drag.grp) drag.lab.setAttribute('transform', `translate(${f1(drag.x + dx)},${f1(drag.y + dy)})`);
+      else { drag.lab.setAttribute('x', f1(drag.x + dx)); drag.lab.setAttribute('y', f1(drag.y + dy)); }
+      drag.d = [dx, dy];
       return;
     }
     // while turning, only a light preview (CA atoms and DNA axes) is drawn on a canvas
@@ -725,7 +774,7 @@ function hookSvg(svg) {
     preview();
   });
   svg.addEventListener('pointerup', () => {
-    if (drag && drag.lab && drag.d) { const o = S.lab[drag.key] || [0, 0]; S.lab[drag.key] = [o[0] + drag.d[0], o[1] + drag.d[1]]; save(); }
+    if (drag && drag.lab && drag.d) { const o = S.lab[drag.key] || [0, 0]; S.lab[drag.key] = [o[0] + drag.d[0], o[1] + drag.d[1]]; save(); if (drag.grp) draw(); }
     if (drag && drag.rot && drag.moved) { $('prev').hidden = true; svg.style.visibility = ''; draw(); }
     svg.classList.remove('drag'); drag = null;
   });
@@ -751,44 +800,54 @@ function panel() {
   if (!M) { sd.innerHTML = `<p class="hint">${L('PDB ID を入れて「読み込む」か、構造ファイルを開いてください。', 'Enter a PDB ID and press Load, or open a structure file.')}</p>`; return; }
   const ent = new Map();
   for (const c of M.prot) { if (!ent.has(c.ent)) ent.set(c.ent, []); ent.get(c.ent).push(c); }
+  const tab = localStorage.getItem('shikaart_tab') || 'prot', on = t => t === tab ? '' : ' hidden';
+  // settings for the whole figure stay on top; what belongs to one kind of molecule goes in tabs, so a structure with
+  // many chains does not push the rest out of sight
   sd.innerHTML = `
-<details open><summary>${L('タンパク質の描き方', 'Proteins')}</summary>
+<div class="glob">
+  <div class="gh">${L('図全体', 'Whole figure')}</div>
+  <div class="sub">${L('向き', 'View')}<span class="hint"> — ${L('図をドラッグしても回せます', 'or drag the drawing')}</span></div>
+  <div class="r"><button data-t="z,-15">↺ 15°</button><button data-t="z,15">↻ 15°</button><button data-t="x,90">${L('上下 90°', 'Tilt 90°')}</button><button data-t="y,90">${L('左右 90°', 'Turn 90°')}</button></div>
+  <div class="r"><button id="bReset">${L('最初の向き', 'Reset')}</button><label><input id="sideOn" type="checkbox"> ${L('90° 回した図も並べる', 'Add a view turned 90°')}</label></div>
+  <div class="r"><span class="l">${L('色', 'Colours')}</span><select id="pal" style="flex:1"><option value="pastel">${L('パステル', 'Pastel')}</option><option value="okabe">Okabe–Ito</option><option value="default">${L('ShikaMol 標準', 'ShikaMol default')}</option><option value="mol">${L('分子ごとの濃淡', 'One hue per molecule')}</option></select><button id="palReset" title="${L('チェーンごとに変えた色を消して、パレットの色に戻します', 'Drop the colours set per chain and use the palette')}">${L('個別の色を消す', 'Clear own colours')}</button></div>
+  <div class="r"><span class="l">${L('輪郭線', 'Outline')}</span><input id="lw" type="range" min="0" max="2" step="0.1"></div>
+  <div class="r"><span class="l">${L('名前', 'Names')}</span><label><input id="labels" type="checkbox"> ${L('図の上に', 'On the molecules')}</label><label><input id="legendOn" type="checkbox"> ${L('凡例', 'Legend')}</label></div>
+  <div class="r"><span class="l">${L('文字', 'Text')}</span><input id="fs" type="range" min="3" max="12" step="0.5"><button id="bLabReset" title="${L('ドラッグで動かした名前と凡例を元の位置に戻します', 'Put dragged names and the legend back')}">${L('位置を戻す', 'Reset places')}</button></div>
+  <p class="hint">${L('名前と凡例はドラッグで動かせます。', 'Drag a name or the legend to move it.')}</p>
+</div>
+<div class="tabs">${[['prot', L('タンパク質', 'Proteins') + ` ${M.prot.length}`], ['na', L('DNA・RNA', 'DNA/RNA') + (M.na.length ? ` ${M.na.length}` : '')], ['het', L('補因子', 'Cofactors') + (M.hetKinds.length ? ` ${M.hetKinds.length}` : '')]]
+    .map(([k, t]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div>
+<div class="pane" data-pane="prot"${on('prot')}>
   <p class="hint">${L('Cα ごとの玉を奥行き順に重ねて描きます。', 'One bead per Cα, drawn in depth order.')}</p>
   <div class="r" id="rBead"><span class="l">${L('玉の大きさ', 'Bead size')} <b id="beadRV"></b> Å</span><input id="beadR" type="range" min="2" max="6" step="0.1"></div>
   <div class="r" id="rSoft"><span class="l">${L('つなぎ', 'Joins')} <b id="beadSoftV"></b></span><input id="beadSoft" type="range" min="0" max="4" step="0.1"></div>
   <p class="hint" id="hSoft">${L('0 で玉のまま。上げるほど隣の玉となめらかにつながります。', '0: plain beads. Higher: neighbouring beads join smoothly.')}</p>
-  <div class="r"><span class="l">${L('輪郭線', 'Outline')}</span><input id="lw" type="range" min="0" max="2" step="0.1"></div>
-</details>
-<details open><summary>${L('向き', 'View')}</summary>
-  <p class="hint">${L('図をドラッグすると回せます。', 'Drag the drawing to turn it.')}</p>
-  <div class="r"><button data-t="z,-15">↺ 15°</button><button data-t="z,15">↻ 15°</button><button data-t="x,90">${L('上下 90°', 'Tilt 90°')}</button><button data-t="y,90">${L('左右 90°', 'Turn 90°')}</button></div>
-  <div class="r"><button id="bReset">${L('最初の向き', 'Reset')}</button><label><input id="sideOn" type="checkbox"> ${L('90° 回した図も並べる', 'Add a view turned 90°')}</label></div>
-</details>
-<details open><summary>${L('DNA / RNA', 'DNA / RNA')}</summary>
+  <p class="hint">${S.pal === 'mol' ? L('同じ配列のチェーンは同じ色の濃淡になります。', 'Copies of one molecule share a hue.') : L('チェーンごとにパレットの色を順に使います。', 'Each chain takes the next palette colour.')}${L('名前の欄は図と凡例に出る名前です。', ' The text box is the name shown in the figure and the legend.')}</p>
+  <div id="chains">${[...ent.values()].map(cs => `<div class="ent">${L('分子', 'Molecule')} ${esc(cs[0].id)}（${cs[0].res.length} ${L('残基', 'residues')}）× ${cs.length}</div>` + cs.map(c => {
+    const st = S.ch[c.id] || {};
+    return `<div class="c" data-c="${esc(c.id)}"><input type="checkbox" ${st.hide ? '' : 'checked'}><span class="id">${esc(c.id)}</span><button class="sw" style="background:${chainCol(c)}"></button><input type="text" value="${esc(st.label != null ? st.label : c.id)}"></div>`;
+  }).join('')).join('')}</div>
+</div>
+<div class="pane" data-pane="na"${on('na')}>
   <div class="r"><label><input id="dnaShow" type="checkbox"> ${L('描く', 'Show')}</label><button class="sw" id="dnaCol"></button></div>
   <div class="r"><span class="l">${L('不透明度', 'Opacity')}</span><input id="dnaA" type="range" min="0.1" max="1" step="0.05"></div>
   <div class="r"><span class="l">${L('描き方', 'Style')}</span><select id="dnaSty"><option value="helix">${L('二重らせん', 'Double helix')}</option><option value="tube">${L('筒（らせん軸）', 'Tube (helix axis)')}</option></select></div>
   <div class="r" id="rDnaW"><span class="l">${L('太さ', 'Width')} <b id="dnaWV"></b> Å</span><input id="dnaW" type="range" min="6" max="24" step="1"></div>
   <div class="r" id="rBbW"><span class="l">${L('鎖の太さ', 'Strand width')} <b id="bbWV"></b> Å</span><input id="bbW" type="range" min="1.5" max="8" step="0.1"></div>
   <p class="hint">${M.axes.length ? L(`二重らせん ${M.axes.length} 本、一本鎖 ${M.singles.length} 本`, `${M.axes.length} duplex(es), ${M.singles.length} single strand(s)`) : L('核酸はありません', 'No nucleic acid')}</p>
-</details>
-<details open><summary>${L('分子', 'Molecules')}</summary>
-  <div class="r"><span class="l">${L('色', 'Colours')}</span><select id="pal"><option value="pastel">${L('パステル', 'Pastel')}</option><option value="okabe">Okabe–Ito</option><option value="default">${L('ShikaMol 標準', 'ShikaMol default')}</option><option value="mol">${L('分子ごとの濃淡', 'One hue per molecule')}</option></select><button id="palReset" title="${L('チェーンごとに変えた色を消して、パレットの色に戻します', 'Drop the colours set per chain and use the palette')}">${L('個別の色を消す', 'Clear own colours')}</button></div>
-  <div class="r"><label><input id="labels" type="checkbox"> ${L('名前を表示', 'Labels')}</label><span class="l" style="width:auto">${L('文字', 'Size')}</span><input id="fs" type="range" min="3" max="12" step="0.5"></div>
-  <p class="hint">${S.pal === 'mol' ? L('同じ配列のチェーンは同じ色の濃淡になります。', 'Copies of one molecule share a hue. ') : L('チェーンごとにパレットの色を順に使います。', 'Each chain takes the next palette colour. ')}${L('名前は図の上でドラッグできます。', 'Drag a label to move it.')}</p>
-  <div id="chains">${[...ent.values()].map(cs => `<div class="ent">${L('分子', 'Molecule')} ${esc(cs[0].id)}（${cs[0].res.length} ${L('残基', 'residues')}）× ${cs.length}</div>` + cs.map(c => {
-    const st = S.ch[c.id] || {};
-    return `<div class="c" data-c="${esc(c.id)}"><input type="checkbox" ${st.hide ? '' : 'checked'}><span class="id">${esc(c.id)}</span><button class="sw" style="background:${chainCol(c)}"></button><input type="text" value="${esc(st.label != null ? st.label : c.id)}"></div>`;
-  }).join('')).join('')}</div>
-  <div class="r"><button id="bLabReset">${L('名前の位置を戻す', 'Reset label positions')}</button></div>
-</details>
-<details open><summary>${L('補因子・リガンド', 'Cofactors and ligands')}</summary>
+</div>
+<div class="pane" data-pane="het"${on('het')}>
   ${M.hetKinds.length ? `<div class="r"><label><input id="hetShow" type="checkbox"> ${L('印を描く', 'Show marks')}</label><label><input id="hetLab" type="checkbox"> ${L('名前', 'Names')}</label></div>
   <div class="r"><span class="l">${L('大きさ', 'Size')} <b id="hetRV"></b> Å</span><input id="hetR" type="range" min="0.8" max="6" step="0.2"></div>
   <p class="hint">${L('座標の中心に印を置きます。緩衝液成分などは最初は隠しています。SVG では種類ごと・一つずつ名前の付いたグループになります。', 'A mark at the centre of each one. Buffer components start hidden. In the SVG, each kind and each mark is a named group.')}</p>
   <div id="hets">${M.hetKinds.map(k => `<div class="c" data-h="${esc(k.rn)}"><input type="checkbox" ${hetOn(k.rn) ? 'checked' : ''}><span class="id">${esc(k.rn)}</span><button class="sw" style="background:${hetCol(k)}"></button><input type="text" value="${esc(hetName(k.rn))}"><span class="n">× ${M.hets.filter(h => h.rn === k.rn).length}</span></div>`).join('')}</div>`
   : `<p class="hint">${L('ありません', 'None')}</p>`}
-</details>`;
+</div>`;
+  sd.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+    try { localStorage.setItem('shikaart_tab', b.dataset.tab); } catch (e) {}
+    sd.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+    sd.querySelectorAll('.pane').forEach(x => x.hidden = x.dataset.pane !== b.dataset.tab);
+  });
   const bind = (id, k, conv = v => v) => {
     const e = $(id); if (e.type === 'checkbox') e.checked = S[k]; else e.value = S[k];
     e.addEventListener(e.type === 'range' ? 'input' : 'change', () => { S[k] = e.type === 'checkbox' ? e.checked : conv(e.value); sync(); draw(); });
@@ -796,7 +855,7 @@ function panel() {
   bind('beadR', 'beadR', Number); bind('beadSoft', 'beadSoft', Number); bind('lw', 'lw', Number);
   bind('sideOn', 'side'); bind('dnaShow', 'dnaShow'); bind('dnaA', 'dnaA', Number); bind('dnaW', 'dnaW', Number);
   bind('dnaSty', 'dnaSty'); bind('bbW', 'bbW', Number);
-  bind('labels', 'labels'); bind('fs', 'fs', Number);
+  bind('labels', 'labels'); bind('legendOn', 'legend'); bind('fs', 'fs', Number);
   // the chain list shows the colours and the hint names the scheme, so the panel is made again
   $('pal').value = S.pal;
   $('pal').addEventListener('change', e => { S.pal = e.target.value; panel(); draw(); });
@@ -890,10 +949,11 @@ function restore() {
   for (const k of ['sigma', 'shade', 'outl', 'style', 'tail']) delete S[k];
 }
 
-async function open(src, name) {
+// not named open: a top-level function of that name would replace window.open
+async function openStructure(src, name) {
   try {
     const m = await readStructure(src, name);
-    M = m; restore();
+    M = m; M.src = src; restore();
     $('name').textContent = name; $('empty').hidden = true;
     panel(); draw();
   } catch (e) { console.error(e); status(L('読み込めませんでした: ', 'Could not load: ') + (e.message || e), true); }
@@ -901,7 +961,7 @@ async function open(src, name) {
 function loadId() {
   const id = $('pdbId').value.trim().toUpperCase();
   if (!/^[0-9][A-Z0-9]{3}$/.test(id)) { status(L('4 文字の PDB ID を入れてください', 'Enter a 4-character PDB ID'), true); return; }
-  open(`https://files.rcsb.org/download/${id}.cif`, id);
+  openStructure(`https://files.rcsb.org/download/${id}.cif`, id);
 }
 
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -934,13 +994,28 @@ function texts() {
 $('bLoad').onclick = loadId;
 $('pdbId').addEventListener('keydown', e => { if (e.key === 'Enter') loadId(); });
 $('bFile').onclick = () => $('file').click();
-$('file').onchange = () => { const f = $('file').files[0]; if (f) open(f, f.name.replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '')); };
+$('file').onchange = () => { const f = $('file').files[0]; if (f) openStructure(f, f.name.replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '')); };
 $('bSvg').onclick = exportSvg; $('bPng').onclick = exportPng;
-$('b3d').onclick = () => window.open('../shikamol/' + (M && /^[0-9][A-Z0-9]{3}$/.test(M.name) ? '?pdb=' + M.name : ''), '_blank');
+/* "3D in ShikaMol": a PDB ID goes in the address; a file from the user's computer is handed over the way ShikaPlot
+   does it (ShikaMol opened at #shikaplot-open-structure says when it is ready, then gets the file by postMessage). */
+$('b3d').onclick = () => {
+  if (!M) { window.open('../shikamol/', '_blank'); return; }
+  if (!(M.src instanceof Blob)) { window.open('../shikamol/?pdb=' + encodeURIComponent(M.name), '_blank'); return; }
+  const w = window.open('../shikamol/#shikaplot-open-structure', '_blank');
+  if (!w) { status(L('新しいタブを開けませんでした（ポップアップのブロック）', 'Could not open a new tab (pop-up blocked)'), true); return; }
+  const file = M.src instanceof File ? M.src : new File([M.src], M.name + '.cif');
+  const t = setTimeout(() => removeEventListener('message', on), 30000);
+  function on(e) {
+    if (e.source !== w || e.origin !== location.origin || e.data !== 'shikamol-structure-ready') return;
+    clearTimeout(t); removeEventListener('message', on);
+    w.postMessage({ type: 'shikamol-structure-file', file }, location.origin);
+  }
+  addEventListener('message', on);
+};
 $('bLang').onclick = () => { try { localStorage.setItem('pdv_lang', EN ? 'ja' : 'en'); } catch (e) {} location.reload(); };
 const view = $('view');
 view.addEventListener('dragover', e => e.preventDefault());
-view.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) open(f, f.name.replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '')); });
+view.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) openStructure(f, f.name.replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '')); });
 window.addEventListener('resize', () => { if (!$('prev').hidden) preview(); });
 pickerHooks();
 texts(); panel();
