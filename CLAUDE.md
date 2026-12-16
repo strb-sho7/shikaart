@@ -69,7 +69,13 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
   on `#prev`; drag a label to move it, offsets in `S.lab`).
 - Colour picker: `openPicker(anchor, current, cb)` (`#pop`, `COLORS` = ShikaMol's PyMOL named colours, recent colours shared
   with ShikaMol in localStorage `pdv_recent`, a #rrggbb field); swatch buttons `.sw` for chains, kinds of marks and DNA.
-- Panel: `panel()`; export: `exportSvg`, `exportPng` (3× the nominal size, 12 px/Å).
+- Panel: `panel()`: `.glob` (whole figure: view, palette, outline, names) on top, then tabs `prot` / `na` / `het` (`.pane`,
+  localStorage `shikaart_tab`), so many chains do not push the rest away. Legend: `legendSVG` (`S.legend`, beside the figure,
+  group `legend` dragged as a whole with offset `S.lab.legend`; columns past 12 entries; chains with the same colour and name
+  listed once; square = chain, band = DNA/RNA, disc = cofactor, each with its edge colour and width in the figure); `svgText` widens the viewBox to hold it wherever it is.
+- "3D in ShikaMol" (`#b3d`): a PDB ID by `?pdb=`; a file (`M.src`, a Blob) through ShikaMol's `#shikaplot-open-structure`
+  handshake, as ShikaPlot does. The loader is `openStructure`: a top-level `function open` replaced `window.open`.
+- Export: `exportSvg`, `exportPng` (3× the nominal size, 12 px/Å).
 
 ## Testing
 

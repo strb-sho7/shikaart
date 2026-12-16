@@ -29,7 +29,11 @@ in the Methods.
 - **Cofactors, ligands and ions**: a mark at the centre of each one, drawn over the shapes, with colour, size,
   name and visibility per kind (buffer components such as glycerol and sulfate start hidden). In the SVG each kind
   and each mark is a named group, so marks can be replaced by symbols by hand.
-- **Labels** can be dragged.
+- **Names**: written on the molecules, or as a legend beside the figure (both can be on): a square for a chain, a band for DNA/RNA, a disc for a
+  cofactor mark, each with the edge it has in the figure;
+  the legend wraps into columns past 12 entries and lists DNA/RNA and the cofactor marks shown. Names and the legend can be dragged.
+- **Control panel**: settings for the whole figure (view, colours, outline, names) on top; proteins, DNA/RNA and cofactors in tabs.
+- **3D in ShikaMol** opens the structure in ShikaMol in a new tab (a PDB ID by address, a file from the computer handed over).
 - **Export**: SVG (named groups per chain, one outline path per chain, named groups for DNA, for finishing in Illustrator or
   Inkscape) and PNG (12 px per Å).
 - Settings are kept per structure in the browser. Japanese and English (shared with ShikaMol).
