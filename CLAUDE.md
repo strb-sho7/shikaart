@@ -70,7 +70,7 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 - Colour picker: `openPicker(anchor, current, cb)` (`#pop`, `COLORS` = ShikaMol's PyMOL named colours, recent colours shared
   with ShikaMol in localStorage `pdv_recent`, a #rrggbb field); swatch buttons `.sw` for chains, kinds of marks and DNA.
 - Panel: `panel()`: `.glob` (whole figure: view, palette, outline, names) on top, then tabs `prot` / `na` / `het` (`.pane`,
-  localStorage `shikaart_tab`), so many chains do not push the rest away. Legend: `legendSVG` (`S.legend`, beside the figure,
+  localStorage `shikaart_tab`), so many chains do not push the rest away. Legend: `legendSVG` (`S.legend`, beside the figure; chains in chain-ID order by `chainCmp`, as ShikaMol and ShikaPlot, while `chainCol` keeps the file's order for colours;
   group `legend` dragged as a whole with offset `S.lab.legend`; columns past 12 entries; chains with the same colour and name
   listed once; square = chain, band = DNA/RNA, disc = cofactor, each with its edge colour and width in the figure); `svgText` widens the viewBox to hold it wherever it is.
 - "3D in ShikaMol" (`#b3d`): a PDB ID by `?pdb=`; a file (`M.src`, a Blob) through ShikaMol's `#shikaplot-open-structure`
