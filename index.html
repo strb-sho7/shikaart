@@ -829,7 +829,8 @@ function panel() {
   }).join('')).join('')}</div>
 </div>
 <div class="pane" data-pane="na"${on('na')}>
-  <div class="r"><label><input id="dnaShow" type="checkbox"> ${L('描く', 'Show')}</label><button class="sw" id="dnaCol"></button></div>
+  <div class="r"><span class="l">${L('表示', 'Show')}</span><label><input id="dnaShow" type="checkbox"> ${L('DNA・RNA を描く', 'Draw DNA/RNA')}</label></div>
+  <div class="r"><span class="l">${L('色', 'Colour')}</span><button class="sw" id="dnaCol" title="${L('押すと色を選べます', 'Press to pick a colour')}"></button></div>
   <div class="r"><span class="l">${L('不透明度', 'Opacity')}</span><input id="dnaA" type="range" min="0.1" max="1" step="0.05"></div>
   <div class="r"><span class="l">${L('描き方', 'Style')}</span><select id="dnaSty"><option value="helix">${L('二重らせん', 'Double helix')}</option><option value="tube">${L('筒（らせん軸）', 'Tube (helix axis)')}</option></select></div>
   <div class="r" id="rDnaW"><span class="l">${L('太さ', 'Width')} <b id="dnaWV"></b> Å</span><input id="dnaW" type="range" min="6" max="24" step="1"></div>
@@ -837,7 +838,7 @@ function panel() {
   <p class="hint">${M.axes.length ? L(`二重らせん ${M.axes.length} 本、一本鎖 ${M.singles.length} 本`, `${M.axes.length} duplex(es), ${M.singles.length} single strand(s)`) : L('核酸はありません', 'No nucleic acid')}</p>
 </div>
 <div class="pane" data-pane="het"${on('het')}>
-  ${M.hetKinds.length ? `<div class="r"><label><input id="hetShow" type="checkbox"> ${L('印を描く', 'Show marks')}</label><label><input id="hetLab" type="checkbox"> ${L('名前', 'Names')}</label></div>
+  ${M.hetKinds.length ? `<div class="r"><span class="l">${L('表示', 'Show')}</span><label><input id="hetShow" type="checkbox"> ${L('印を描く', 'Show marks')}</label><label><input id="hetLab" type="checkbox"> ${L('名前', 'Names')}</label></div>
   <div class="r"><span class="l">${L('大きさ', 'Size')} <b id="hetRV"></b> Å</span><input id="hetR" type="range" min="0.8" max="6" step="0.2"></div>
   <p class="hint">${L('座標の中心に印を置きます。緩衝液成分などは最初は隠しています。SVG では種類ごと・一つずつ名前の付いたグループになります。', 'A mark at the centre of each one. Buffer components start hidden. In the SVG, each kind and each mark is a named group.')}</p>
   <div id="hets">${M.hetKinds.map(k => `<div class="c" data-h="${esc(k.rn)}"><input type="checkbox" ${hetOn(k.rn) ? 'checked' : ''}><span class="id">${esc(k.rn)}</span><button class="sw" style="background:${hetCol(k)}"></button><input type="text" value="${esc(hetName(k.rn))}"><span class="n">× ${M.hets.filter(h => h.rn === k.rn).length}</span></div>`).join('')}</div>`
