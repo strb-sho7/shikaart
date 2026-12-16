@@ -39,7 +39,8 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
   `shikaart_layout:<name>`). Defaults in `DEF`.
 - Reading: `readStructure` (NGL `autoLoad`, model 1, protein and nucleic-acid heavy atoms; other residues but water
   become `M.hets`, one per residue with its centre `x` and id `<rn>_<chain><resno>`, kinds in `M.hetKinds`). Copies of one molecule (`same`: ≥ 90 % identical residue names at shared residue numbers) share a
-  hue from `HUES`; the first copy is darker, the last lighter. Default view `R0`: down the shortest principal axis,
+  hue from `HUES`; the first copy is darker, the last lighter (`c.col`, used when `S.pal` is 'mol'). Otherwise `chainCol` takes
+  `PALS[S.pal]` (ShikaMol's lists; default 'pastel') by the chain's place in `M.prot`, greys left out when there is nucleic acid (`palList`). Default view `R0`: down the shortest principal axis,
   always right-handed (never a mirror image).
 - Tails: `findCores` — the core of a chain is one continuous stretch that starts and ends with 10 crowded residues
   (CA with ≥ 14 CA neighbours within 12 Å, majority over 7). What lies beyond it at each end is a tail.
@@ -63,7 +64,12 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
   together by depth (the look of the turning preview, which the owner liked); runs of one chain share a group
   `<tag>_<chain>_<k>` carrying the fill. `S.beadSoft` > 0 (つなぎ, Å) joins them softly: `softBeads` cuts a chain
   into pieces of `PIECE` CA, each the outline of a sum of Gaussians (width = softness) over its beads and two neighbours
-  each side, level set so a lone bead keeps `beadR`; pieces keep their own depth and, without outlines, show no seams. σ, shading and tails do not apply (`#secAbs` hidden).
+  each side, level set so a lone bead keeps `beadR`; pieces keep their own depth. Outlines (`S.lw`, slider in the Proteins section) only where the colour changes: `colourEdges` walks each
+  disc's edge (or the soft piece's own spline) in 0.12 Å steps and keeps a step where the disc is on top just inside (`top`: last-drawn
+  shape at a point, through a 4 Å grid; opaque DNA counts) and nothing or another colour just outside; kept runs are drawn as arcs (or
+  polylines) on top of everything but see-through DNA, one path `<tag>_<chain>_line` per chain in `<tag>_outlines`. Runs under
+  `MIN_EDGE` (1 Å) between chains are dropped (dots), but not against the background (the outer outline between two beads).
+  Stroking each run under its fills was tried: lines between runs of one chain. σ, shading and tails do not apply (`#secAbs` hidden).
 - Cofactor marks: `hetMarks` (called at the end of `panelSVG`, drawn over every shape; groups `<tag>_ligands` →
   `<tag>_lig_<rn>` → one circle per residue). Per kind `S.het[rn]` {hide, col, label}; `HET_NOISE` kinds start hidden
   (`hetOn`); `S.hetShow`, `S.hetR` (radius, Å), `S.hetLab` (names, label keys `<tag>:h:<id>`). Symbol sets are not done.

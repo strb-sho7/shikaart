@@ -14,8 +14,8 @@ in the Methods.
 
 - **Input**: a PDB ID (fetched from RCSB) or a structure file (PDB, mmCIF, BinaryCIF; drag and drop works).
   Proteins and nucleic acids are drawn as shapes; cofactors, ligands and ions as marks.
-- **Proteins as beads (the default) or as outlined shapes**: beads are one flat disc per Cα, all chains sorted by depth, with no
-  outline (size adjustable), and they can be joined softly to their neighbours (the joins slider); the abstraction settings below apply to the shapes.
+- **Proteins as beads (the default) or as outlined shapes**: beads are one flat disc per Cα, all chains sorted by depth (size adjustable);
+  the outline is drawn only where the colour changes (against the background, another chain or DNA), never between beads of one chain, and they can be joined softly to their neighbours (the joins slider); the abstraction settings below apply to the shapes.
 - **Abstraction slider** (σ, 1–12 Å) with three presets:
   - ① Blob — close to the molecular surface,
   - ③ Illustration — smooth shapes,
@@ -28,8 +28,9 @@ in the Methods.
 - **DNA / RNA** as a double helix (each strand a line through its phosphates, one rung per base pair, a short
   stub for each unpaired base), or as a tube along the helix axis (base pairs found from the coordinates), with colour, width and
   opacity; unpaired stretches as a thinner tube.
-- **Colours**: copies of one molecule share a hue, the first darker and the last lighter; each chain can be
-  recoloured, hidden and renamed.
+- **Colours**: a palette as in ShikaMol (pastel by default, Okabe–Ito, ShikaMol's default), one colour per chain
+  (greys are skipped when DNA or RNA, drawn in grey, is present), or one hue per molecule with the first copy darker
+  and the last lighter; each chain can be recoloured, hidden and renamed, and "Clear own colours" goes back to the palette.
 - **View**: drag the drawing to turn it, or use the 15° and 90° buttons; a second view turned 90° can be placed beside it.
 - **Cofactors, ligands and ions**: a mark at the centre of each one, drawn over the shapes, with colour, size,
   name and visibility per kind (buffer components such as glycerol and sulfate start hidden). In the SVG each kind
