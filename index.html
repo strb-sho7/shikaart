@@ -81,7 +81,7 @@ function status(msg, err) { const s = $('status'); s.textContent = msg; s.classN
    M: the molecule as read (chains with atoms, CA traces, nucleotides; derived duplex axes).
    S: the settings of the figure, saved per structure name. */
 let M = null;
-const DEF = { sigma: 1.2, shade: 'flat', outl: 'sil', tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
+const DEF = { sigma: 1.2, shade: 'flat', outl: 'sil', style: 'shape', beadR: 3.5, tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
   side: true, labels: true, fs: 5.5, lw: 0.8, R: null, ch: {}, lab: {},
   hetShow: true, hetR: 2.2, hetLab: false, het: {} };
 let S = JSON.parse(JSON.stringify(DEF));
@@ -545,8 +545,17 @@ function bounds(pr) {
 function panelSVG(R, tag, ox) {
   const pr = projector(R), Rkey = R.flat().map(v => v.toFixed(3)).join(','), box = bounds(pr), sig = S.sigma;
   const ts = tailStage(sig), soft = shadeOn(sig), items = [];
+  const beadLab = [];
   for (const c of M.prot) {
     const st = S.ch[c.id]; if (st && st.hide) continue;
+    if (S.style === 'beads') {
+      /* One flat disc per CA, all chains sorted together by depth: the look of the preview drawn while
+         turning, which reads well as it is (no outline, no blur). */
+      let n = 0, cx = 0, cy = 0;
+      for (const r of c.res) if (r.at.CA) { const q = pr(...r.at.CA); items.push({ k: 'bead', z: q[2], c, p: q }); cx += q[0]; cy += q[1]; n++; }
+      if (n) beadLab.push({ c, cx: cx / n, cy: cy / n });
+      continue;
+    }
     const trimmed = ts.blob < 1 && c.coreIdx;
     const sh = chainShape(c, pr, Rkey, sig, trimmed, box);
     items.push({ k: 'prot', z: sh.z, c, sh, a: 1 });
@@ -604,7 +613,17 @@ function panelSVG(R, tag, ox) {
   const out = [], labels = [], dnaEdge = mix(S.dnaCol, '#000000', 0.55);
   let nd = 0, nb = 0;
   const np = {}, pl = pts => pts.map(p => `${f1(p[0])},${f1(-p[1])}`).join(' ');
+  // runs of discs of one chain share a group (named after the chain, numbered), so they can be
+  // recoloured together by hand; the depth order still interleaves the chains
+  let bg = null; const bn = {};
+  const bClose = () => { if (bg) { out.push('</g>'); bg = null; } };
   for (const it of list) {
+    if (it.k === 'bead') {
+      if (bg !== it.c) { bClose(); bg = it.c; out.push(`<g id="${tag}_${esc(it.c.id)}_${(bn[it.c.id] = (bn[it.c.id] || 0) + 1)}" fill="${chainCol(it.c)}">`); }
+      out.push(`<circle cx="${f1(it.p[0])}" cy="${f1(-it.p[1])}" r="${f1(S.beadR)}"/>`);
+      continue;
+    }
+    bClose();
     if (it.k === 'open') out.push(`<g id="${tag}_DNA" opacity="${S.dnaA}">`);
     else if (it.k === 'close') out.push('</g>');
     else if (it.k === 'dna') {
@@ -625,6 +644,11 @@ function panelSVG(R, tag, ox) {
         labels.push(`<text data-lab="${tag}:${esc(it.c.id)}" x="${f1(it.sh.cx + off[0])}" y="${f1(-it.sh.cy + off[1] + S.fs * 0.35)}" text-anchor="middle" font-size="${S.fs}" font-weight="bold" font-family="Helvetica,Arial,sans-serif" fill="#222" stroke="#fff" stroke-width="${f1(S.fs * 0.22)}" paint-order="stroke">${esc(st.label != null ? st.label : it.c.id)}</text>`);
       }
     }
+  }
+  bClose();
+  if (S.labels) for (const b of beadLab) {
+    const st = S.ch[b.c.id] || {}, off = S.lab[tag + ':' + b.c.id] || [0, 0];
+    labels.push(`<text data-lab="${tag}:${esc(b.c.id)}" x="${f1(b.cx + off[0])}" y="${f1(-b.cy + off[1] + S.fs * 0.35)}" text-anchor="middle" font-size="${S.fs}" font-weight="bold" font-family="Helvetica,Arial,sans-serif" fill="#222" stroke="#fff" stroke-width="${f1(S.fs * 0.22)}" paint-order="stroke">${esc(st.label != null ? st.label : b.c.id)}</text>`);
   }
   const marks = hetMarks(pr, tag, labels);
   const w = box.x1 - box.x0, h = box.y1 - box.y0;
@@ -759,7 +783,11 @@ function panel() {
   const ent = new Map();
   for (const c of M.prot) { if (!ent.has(c.ent)) ent.set(c.ent, []); ent.get(c.ent).push(c); }
   sd.innerHTML = `
-<details open><summary>${L('抽象度', 'Abstraction')}</summary>
+<details open><summary>${L('タンパク質の描き方', 'Proteins')}</summary>
+  <div class="r"><select id="style"><option value="shape">${L('輪郭（形）', 'Outlined shapes')}</option><option value="beads">${L('玉（Cα）', 'Beads (Cα)')}</option></select></div>
+  <div class="r" id="rBead"><span class="l">${L('玉の大きさ', 'Bead size')} <b id="beadRV"></b> Å</span><input id="beadR" type="range" min="2" max="6" step="0.1"></div>
+</details>
+<details open id="secAbs"><summary>${L('抽象度', 'Abstraction')}</summary>
   <div class="r presets">${PRESETS.map(([s, t]) => `<button data-sig="${s}">${t}</button>`).join('')}</div>
   <div class="r"><span class="l">σ <b id="sigV"></b> Å</span><input id="sig" type="range" min="1" max="12" step="0.1"></div>
   <p class="hint">${L('左ほど構造そのまま、右ほど単純な塊になります。大きさは保たれます。', 'Left: close to the surface; right: simple blobs. Sizes are kept.')}</p>
@@ -805,7 +833,7 @@ function panel() {
     const e = $(id); if (e.type === 'checkbox') e.checked = S[k]; else e.value = S[k];
     e.addEventListener(e.type === 'range' ? 'input' : 'change', () => { S[k] = e.type === 'checkbox' ? e.checked : conv(e.value); sync(); draw(); });
   };
-  bind('sig', 'sigma', Number); bind('shade', 'shade'); bind('outl', 'outl'); bind('tail', 'tail'); bind('lw', 'lw', Number);
+  bind('sig', 'sigma', Number); bind('shade', 'shade'); bind('style', 'style'); bind('beadR', 'beadR', Number); bind('outl', 'outl'); bind('tail', 'tail'); bind('lw', 'lw', Number);
   bind('sideOn', 'side'); bind('dnaShow', 'dnaShow'); bind('dnaCol', 'dnaCol'); bind('dnaA', 'dnaA', Number); bind('dnaW', 'dnaW', Number);
   bind('dnaSty', 'dnaSty'); bind('bbW', 'bbW', Number);
   bind('labels', 'labels'); bind('fs', 'fs', Number);
@@ -835,6 +863,8 @@ function sync() {
   $('sigV').textContent = S.sigma.toFixed(1); $('dnaWV').textContent = S.dnaW;
   $('bbWV').textContent = S.bbW.toFixed(1);
   $('rDnaW').hidden = S.dnaSty !== 'tube'; $('rBbW').hidden = S.dnaSty === 'tube';
+  $('beadRV').textContent = S.beadR.toFixed(1);
+  $('rBead').hidden = S.style !== 'beads'; $('secAbs').hidden = S.style === 'beads';
   if ($('hetRV')) $('hetRV').textContent = S.hetR.toFixed(1);
   document.querySelectorAll('[data-sig]').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.sig - S.sigma) < 0.05));
 }
