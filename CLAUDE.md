@@ -30,6 +30,7 @@ It is published with GitHub Pages at https://strb-sho7.github.io/shikaart/ from 
 |---|---|
 | `index.html` | The whole app: HTML, CSS and one `<script>`. NGL is loaded from `../shikamol/ngl.js` (unpkg as a fallback). |
 | `README.md`, `README.ja.md` | Feature list (English, Japanese). **Update both** when a feature is added or changed. |
+| `manifest.webmanifest`, icons | PWA files; the icon is the deer of ShikaMol and ShikaPlot drawn in ShikaArt's own way (flat pastel beads, lines where the colour changes) on a warm cream ground, told apart from ShikaMol's dark one and ShikaPlot's white one (the favicon is an inline SVG in `index.html`; the PNGs were rendered from the same SVG). |
 
 ## How it works (map of index.html)
 
