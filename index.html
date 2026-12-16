@@ -624,15 +624,8 @@ function panelSVG(R, tag, ox) {
   const np = {}, pl = pts => pts.map(p => `${f1(p[0])},${f1(-p[1])}`).join(' ');
   // runs of discs of one chain share a group (named after the chain, numbered), so they can be
   // recoloured together by hand; the depth order still interleaves the chains
-  // The outline of a run is its discs (or soft pieces) stroked twice as wide under the run's fills: the fills
-  // hide the inner half and every seam inside the run, so a line shows only where the run is seen against
-  // the background or against what was drawn before it (another chain, or this chain further back).
-  let bg = null, run = []; const bn = {};
-  const bClose = () => {
-    if (!bg) return;
-    if (S.lw > 0) out.push(`<g id="${tag}_${esc(bg.id)}_${bn[bg.id]}_line" fill="none" stroke="${mix(chainCol(bg), '#000000', 0.45)}" stroke-width="${f1(2 * S.lw)}" stroke-linejoin="round">${run.join('')}</g>`);
-    out.push(...run, '</g>'); bg = null; run = [];
-  };
+  let bg = null, run = [], dnaAt = -1; const bn = {};
+  const bClose = () => { if (bg) { out.push(...run, '</g>'); bg = null; run = []; } };
   for (const it of list) {
     if (it.k === 'bead') {
       if (bg !== it.c) { bClose(); bg = it.c; out.push(`<g id="${tag}_${esc(it.c.id)}_${(bn[it.c.id] = (bn[it.c.id] || 0) + 1)}" fill="${chainCol(it.c)}">`); }
@@ -640,7 +633,7 @@ function panelSVG(R, tag, ox) {
       continue;
     }
     bClose();
-    if (it.k === 'open') out.push(`<g id="${tag}_DNA" opacity="${S.dnaA}">`);
+    if (it.k === 'open') { dnaAt = out.length; out.push(`<g id="${tag}_DNA" opacity="${S.dnaA}">`); }
     else if (it.k === 'close') out.push('</g>');
     else if (it.k === 'dna') {
       const id = it.rung ? `${tag}_bp_${++nb}` : it.name ? `${tag}_DNA_${it.name}_${(np[it.name] = (np[it.name] || 0) + 1)}` : `${tag}_DNA_${++nd}`;
@@ -662,6 +655,7 @@ function panelSVG(R, tag, ox) {
     }
   }
   bClose();
+  if (S.lw > 0 && list.some(it => it.k === 'bead')) { const e = colourEdges(list, tag); if (dnaAt >= 0) out.splice(dnaAt, 0, e); else out.push(e); }
   if (S.labels) for (const b of beadLab) {
     const st = S.ch[b.c.id] || {}, off = S.lab[tag + ':' + b.c.id] || [0, 0];
     labels.push(`<text data-lab="${tag}:${esc(b.c.id)}" x="${f1(b.cx + off[0])}" y="${f1(-b.cy + off[1] + S.fs * 0.35)}" text-anchor="middle" font-size="${S.fs}" font-weight="bold" font-family="Helvetica,Arial,sans-serif" fill="#222" stroke="#fff" stroke-width="${f1(S.fs * 0.22)}" paint-order="stroke">${esc(st.label != null ? st.label : b.c.id)}</text>`);
@@ -682,6 +676,121 @@ const chainCol = c => { if (S.ch[c.id] && S.ch[c.id].col) return S.ch[c.id].col;
    that a bead on its own keeps the radius beadR; the width w (the softness) decides how far the necks
    between beads fill in. */
 const PIECE = 6;
+/* Outlines of beads only where the colour changes: on the edge of what each chain shows, against the
+   background, another chain or DNA, never between beads of one chain (even where the depth order puts
+   another chain between them, or one of its beads in front of another). Each bead's edge is walked in
+   short steps; a step is kept when the bead itself is what is seen just inside it and something of another
+   colour, or nothing, just outside. The kept steps are drawn as arcs of the bead (or along the soft piece's
+   own curve), on top of the fills, so the lines lie exactly on the edges that are seen. */
+function colourEdges(list, tag) {
+  // MIN_EDGE: a stretch shorter than this (Å) is a sliver of a chain seen between others, drawn as a dot
+  const C = 4, cells = new Map(), shapes = [], eps = 0.12, MIN_EDGE = 1.0;
+  const put = (sh, x0, y0, x1, y1) => {
+    for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let j = Math.floor(y0 / C); j <= Math.floor(y1 / C); j++) {
+      const k = i + ',' + j; (cells.get(k) || cells.set(k, []).get(k)).push(sh);
+    }
+  };
+  // the Catmull-Rom curve closedPath draws, sampled finely, so a line follows the soft piece's own edge
+  const spline = (p, step) => {
+    const n = p.length, out = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = p[(i - 1 + n) % n], p1 = p[i], p2 = p[(i + 1) % n], p3 = p[(i + 2) % n];
+      const b1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], b2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      const m = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+      for (let t = 0; t < m; t++) {
+        const u = t / m, v = 1 - u;
+        out.push([v * v * v * p1[0] + 3 * v * v * u * b1[0] + 3 * v * u * u * b2[0] + u * u * u * p2[0],
+          v * v * v * p1[1] + 3 * v * v * u * b1[1] + 3 * v * u * u * b2[1] + u * u * u * p2[1]]);
+      }
+    }
+    return out;
+  };
+  const inPoly = (L, x, y) => {
+    let k = false;
+    for (const P of L) for (let a = 0, b = P.length - 1; a < P.length; b = a++)
+      if ((P[a][1] > y) !== (P[b][1] > y) && x < P[b][0] + (y - P[b][1]) * (P[a][0] - P[b][0]) / (P[a][1] - P[b][1])) k = !k;
+    return k;
+  };
+  list.forEach((it, n) => {
+    if (it.k === 'bead' && it.loops) {
+      const L = it.loops.map(l => spline(l, 0.15)); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const P of L) for (const [x, y] of P) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      const sh = { n, c: it.c, col: chainCol(it.c), L, has: (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && inPoly(L, x, y) };
+      shapes.push(sh); put(sh, x0, y0, x1, y1);
+    } else if (it.k === 'bead') {
+      const [cx, cy] = it.p, r = S.beadR, r2 = r * r;
+      const sh = { n, c: it.c, col: chainCol(it.c), cx, cy, r, has: (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r2 };
+      shapes.push(sh); put(sh, cx - r, cy - r, cx + r, cy + r);
+    } else if (it.k === 'dna' && S.dnaA >= 1) {
+      // DNA hides what lies under it; the edge stroke drawn round each piece is counted in
+      const hw = it.w / 2 + 0.6;
+      for (let a = 0; a + 1 < it.fill.length; a++) {
+        const [ax, ay] = it.fill[a], [bx, by] = it.fill[a + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+        const sh = { n, col: 'dna', has: (x, y) => { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)); return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 <= hw * hw; } };
+        put(sh, Math.min(ax, bx) - hw, Math.min(ay, by) - hw, Math.max(ax, bx) + hw, Math.max(ay, by) + hw);
+      }
+    }
+  });
+  const top = (x, y) => {
+    let best = null;
+    for (const sh of cells.get(Math.floor(x / C) + ',' + Math.floor(y / C)) || []) if ((!best || sh.n > best.n) && sh.has(x, y)) best = sh;
+    return best;
+  };
+  const per = new Map(), f2 = v => (Math.round(v * 100) / 100).toString();
+  const seen = (sh, x, y, nx, ny) => {
+    // nx, ny point away from the shape; checked, since a soft piece's loops may run either way
+    if (!sh.has(x - nx * eps, y - ny * eps)) { nx = -nx; ny = -ny; }
+    if (top(x - nx * eps, y - ny * eps) !== sh) return false;
+    const o = top(x + nx * eps, y + ny * eps);
+    return !o ? 2 : o.col !== sh.col ? 1 : 0;  // 2: against the background
+  };
+  // a short stretch against the background is part of the outer outline (a bead between two others);
+  // only short ones between chains are dropped
+  const sliverOk = (keep, a, b) => { for (let t = a; t <= b; t++) if (keep[t % keep.length] === 2) return true; return false; };
+  // runs of kept steps round a closed edge; a lone step in or out is noise
+  const runs = keep => {
+    const N = keep.length, k2 = keep.map((v, a) => !keep[(a - 1 + N) % N] === !keep[(a + 1) % N] ? !!keep[(a + 1) % N] : !!v);
+    if (k2.every(Boolean)) return [[0, N - 1, true]];
+    const st = k2.findIndex(e => !e), out = [];
+    let a0 = -1;
+    for (let t = 1; t <= N; t++) {
+      const a = (st + t) % N;
+      if (k2[a] && a0 < 0) a0 = st + t;
+      if (!k2[a] && a0 >= 0) { out.push([a0, st + t - 1]); a0 = -1; }
+    }
+    return out;
+  };
+  for (const sh of shapes) {
+    const s = per.get(sh.c) || per.set(sh.c, []).get(sh.c);
+    if (sh.L) {
+      for (const P of sh.L) {
+        const N = P.length;
+        const keep = P.map((p, a) => { const q0 = P[(a - 1 + N) % N], q1 = P[(a + 1) % N], tx = q1[0] - q0[0], ty = q1[1] - q0[1], tl = Math.hypot(tx, ty) || 1;
+          return seen(sh, p[0], p[1], ty / tl, -tx / tl); });
+        for (const [a, b, all] of runs(keep)) {
+          if (!all && (b - a + 1) * 0.15 < MIN_EDGE && !sliverOk(keep, a, b)) continue;
+          const pts = []; for (let t = a; t <= b + (all ? 1 : 0); t++) pts.push(P[t % N]);
+          if (!all) { pts.unshift(P[(a - 1 + N) % N]); pts.push(P[(b + 1) % N]); }
+          s.push('M' + pts.map(([x, y]) => `${f2(x)},${f2(-y)}`).join('L'));
+        }
+      }
+    } else {
+      const N = Math.max(24, Math.ceil(2 * Math.PI * sh.r / 0.12)), d = 2 * Math.PI / N;
+      const keep = Array.from({ length: N }, (_, a) => { const c = Math.cos(a * d), si = Math.sin(a * d); return seen(sh, sh.cx + sh.r * c, sh.cy + sh.r * si, c, si); });
+      const P = th => `${f2(sh.cx + sh.r * Math.cos(th))},${f2(-(sh.cy + sh.r * Math.sin(th)))}`, A = `A${f2(sh.r)},${f2(sh.r)} 0 `;
+      for (const [a, b, all] of runs(keep)) {
+        if (all) { s.push(`M${P(0)}${A}0,0 ${P(Math.PI)}${A}0,0 ${P(0)}Z`); continue; }
+        if ((b - a + 1) * d * sh.r < MIN_EDGE && !sliverOk(keep, a, b)) continue;
+        // counter-clockwise in Å is clockwise on the page (y flipped): sweep 0
+        const t0 = (a - 0.5) * d, t1 = (b + 0.5) * d;
+        s.push(`M${P(t0)}${A}${t1 - t0 > Math.PI ? 1 : 0},0 ${P(t1)}`);
+      }
+    }
+  }
+  const out = [];
+  for (const [c, s] of per) if (s.length) out.push(`<path id="${tag}_${esc(c.id)}_line" d="${s.join('')}" fill="none" stroke="${mix(chainCol(c), '#000000', 0.45)}" stroke-width="${S.lw}" stroke-linecap="round" stroke-linejoin="round"/>`);
+  return `<g id="${tag}_outlines">${out.join('')}</g>`;
+}
 function softBeads(c, Q) {
   const R = S.beadR, w = Math.max(0.8, S.beadSoft), lev = Math.exp(-R * R / (2 * w * w)), out = [];
   const reach = Math.sqrt(2 * w * w * Math.log(1 / (lev * 0.02)));  // where a bead adds under 2% of the level
@@ -700,7 +809,7 @@ function softBeads(c, Q) {
     const loops = march(f, W, H, lev).map(l => l.map(([i, j]) => [x0 + i * g, y0 + j * g]))
       .filter(l => Math.abs(area(l)) > 1)
       .map(l => { const s = simplify([...fair(l, g), l[0]], 0.12); s.pop(); return s; });
-    out.push({ k: 'bead', z: own.reduce((s, q) => s + q[2], 0) / own.length, c, d: loops.map(closedPath).join('') });
+    out.push({ k: 'bead', z: own.reduce((s, q) => s + q[2], 0) / own.length, c, d: loops.map(closedPath).join(''), loops });
   }
   return out;
 }
