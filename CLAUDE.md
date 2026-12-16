@@ -49,7 +49,9 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
   split at breaks > 9 Å, Catmull-Rom in 3D, pieces of one nucleotide, width `S.bbW`), `m.rungs` (C4′–C4′ per base pair)
   and `m.stubs` (C4′ → base-ring centre of unpaired nucleotides). SVG ids `<tag>_DNA_<chain>_<k>_<n>`, `<tag>_bp_<n>`.
 - Drawing: `panelSVG` (painter's order by mean depth: beads, DNA in pieces of
-  4 points whose fills overlap so the joints do not show); see-through DNA (`S.dnaA < 1`) is one group drawn last.
+  4 points whose fills overlap so the joints do not show); see-through DNA (`S.dnaA < 1`) keeps its depth: DNA pieces go in groups `<tag>_DNA[_n]` carrying the opacity, a piece joining the last
+  group when no bead drawn since touches it on the page; outlines are cut into `<tag>_outlines[_n]` placed under each group (`colourEdges(list, tag, cuts)`).
+  Outline colour `S.lineCol` chain (each colour darkened) | one (`LINE_ONE`, dark grey), through `edgeCol`. Pinholes of background shut in within `HOLE` 4 Å count as inside (`enclosed`).
   `svgText` puts the front view and, if `S.side`, the view turned 90° (`sideOf`) side by side. Units are Å.
 - Beads (the only style: the outlined-shape style, with σ, tails and shading, was removed when the owner found the beads enough;
   `restore` drops its old settings; `S.beadR`): one flat disc per CA, every chain's discs sorted
@@ -65,8 +67,8 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 - Cofactor marks: `hetMarks` (called at the end of `panelSVG`, drawn over every shape; groups `<tag>_ligands` →
   `<tag>_lig_<rn>` → one circle per residue). Per kind `S.het[rn]` {hide, col, label}; `HET_NOISE` kinds start hidden
   (`hetOn`); `S.hetShow`, `S.hetR` (radius, Å), `S.hetLab` (names, label keys `<tag>:h:<id>`). Symbol sets are not done.
-- View and labels: `turn` (rotation about a screen axis), `hookSvg` (drag the drawing to turn it, with a CA preview
-  on `#prev`; drag a label to move it, offsets in `S.lab`).
+- View and labels: `turn` (rotation about a screen axis), `hookSvg` (drag the drawing to turn it, a trackball: each move turns the view about the screen axis across it, Shift turns in the screen plane;
+  `preview` draws CA beads, DNA strands and rungs on `#prev` in each panel's place (its group's screen matrix), hiding the panels; drag a label to move it, offsets in `S.lab`).
 - Colour picker: `openPicker(anchor, current, cb)` (`#pop`, `COLORS` = ShikaMol's PyMOL named colours, recent colours shared
   with ShikaMol in localStorage `pdv_recent`, a #rrggbb field); swatch buttons `.sw` for chains, kinds of marks and DNA.
 - Panel: `panel()`: `.glob` (whole figure: view, palette, outline, names) on top, then tabs `prot` / `na` / `het` (`.pane`,
