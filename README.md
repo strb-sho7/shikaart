@@ -33,6 +33,8 @@ in the Methods.
   cofactor mark, each with the edge it has in the figure;
   the legend wraps into columns past 12 entries and lists DNA/RNA and the cofactor marks shown. Names and the legend can be dragged.
 - **Control panel**: settings for the whole figure (view, colours, outline, names) on top; proteins, DNA/RNA and cofactors in tabs.
+- **From ShikaMol**: "Schematic in ShikaArt" in ShikaMol (View & export tab, image export) opens the structure here in
+  ShikaMol's orientation, with its chain colours and hidden chains.
 - **3D in ShikaMol** opens the structure in ShikaMol in a new tab (a PDB ID by address, a file from the computer handed over).
 - **Export**: SVG (named groups per chain, one outline path per chain, named groups for DNA, for finishing in Illustrator or
   Inkscape) and PNG (12 px per Å).
