@@ -32,7 +32,9 @@ in the Methods.
 - **Names**: written on the molecules, or as a legend beside the figure (both can be on): a square for a chain (in chain-ID order, as in ShikaMol and ShikaPlot), a band for DNA/RNA, a disc for a
   cofactor mark, each with the edge it has in the figure;
   the legend wraps into columns past 12 entries and lists DNA/RNA and the cofactor marks shown. Names and the legend can be dragged.
-- **Outline colour**: each colour darkened, or one dark grey. See-through DNA keeps its place in depth (proteins in front of it stay in front).
+- **Outline colour**: one dark grey (default) or each colour darkened. See-through DNA keeps its place in depth (proteins in front of it stay in front).
+- **Guide**: the first screen lists the steps with two examples (1KX5, 1TRO); tips on handling the figure sit at its lower left
+  (× closes them, ? in the header brings them back).
 - **Control panel**: settings for the whole figure (view, colours, outline, names) on top; proteins, DNA/RNA and cofactors in tabs.
 - **From ShikaMol**: "Schematic in ShikaArt" in ShikaMol (View & export tab, image export) opens the structure here in
   ShikaMol's orientation, with its chain colours and hidden chains.

@@ -58,7 +58,17 @@ aside .tabs button.on { background: #5aa9ff33; border-color: var(--acc); font-we
 #view svg.drag { cursor: grabbing; }
 #view svg text { cursor: move; user-select: none; }
 #prev { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8a909a; text-align: center; padding: 20px; }
+#empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #555b66; padding: 20px; }
+#empty .card { max-width: 460px; line-height: 1.6; }
+#empty h2 { font-size: 18px; margin: 0 0 6px; color: #222; }
+#empty ol { margin: 8px 0 0; padding-left: 1.4em; }
+#empty li { margin: 4px 0; }
+#empty .ex button { margin: 2px 4px 0 0; background: #eef2f7; color: #223; border-color: #c9d3e0; }
+/* how to handle the figure, over its lower left corner; closed with ×, opened again with ? in the header */
+#tips { position: absolute; left: 10px; bottom: 10px; background: #ffffffee; color: #333; border: 1px solid #d5dae2; border-radius: 8px;
+  padding: 6px 28px 6px 10px; font-size: 12px; line-height: 1.6; box-shadow: 0 1px 4px #0002; }
+#tips b { color: #111; }
+#tips button { position: absolute; top: 3px; right: 4px; border: 0; background: none; color: #777; padding: 0 4px; font-size: 14px; }
 #status { padding: 3px 12px; background: var(--panel); border-top: 1px solid var(--line); color: var(--sub); min-height: 24px; }
 #status.err { color: #ff8a80; }
 </style>
@@ -74,11 +84,12 @@ aside .tabs button.on { background: #5aa9ff33; border-color: var(--acc); font-we
   <button id="b3d"></button>
   <button id="bSvg"></button>
   <button id="bPng"></button>
+  <button id="bHelp" title="">?</button>
   <button id="bLang"></button>
 </header>
 <main>
   <aside id="side"></aside>
-  <div id="view"><canvas id="prev" hidden></canvas><div id="empty"></div></div>
+  <div id="view"><canvas id="prev" hidden></canvas><div id="empty"></div><div id="tips" hidden></div></div>
 </main>
 <div id="status"></div>
 <div id="pop"></div>
@@ -98,7 +109,7 @@ function status(msg, err) { const s = $('status'); s.textContent = msg; s.classN
    S: the settings of the figure, saved per structure name. */
 let M = null;
 const DEF = { beadR: 3.5, beadSoft: 0, dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
-  side: true, labels: true, legend: false, fs: 5.5, lw: 0.8, lineCol: 'chain', pal: 'pastel', R: null, ch: {}, lab: {},
+  side: true, labels: true, legend: false, fs: 5.5, lw: 0.8, lineCol: 'one', pal: 'pastel', R: null, ch: {}, lab: {},
   hetShow: true, hetR: 2.2, hetLab: false, het: {} };
 let S = JSON.parse(JSON.stringify(DEF));
 // One hue per kind of molecule (entity); copies of it get darker and lighter shades of that hue.
@@ -1047,7 +1058,7 @@ async function openStructure(src, name) {
     const m = await readStructure(src, name);
     M = m; M.src = src; restore();
     $('name').textContent = name; $('empty').hidden = true;
-    panel(); draw(); return true;
+    panel(); draw(); if (localStorage.getItem('shikaart_tips') !== 'off') tipsShow(); return true;
   } catch (e) { console.error(e); status(L('読み込めませんでした: ', 'Could not load: ') + (e.message || e), true); return false; }
 }
 function loadId() {
@@ -1082,8 +1093,23 @@ function texts() {
   $('ghLink').title = L('GitHub のページを別のタブで開く（説明とソースコード）', 'Opens the GitHub page in a new tab (description and source code)');
   $('bSvg').textContent = 'SVG'; $('bPng').textContent = 'PNG';
   $('bLang').textContent = EN ? '日本語' : 'English';
-  $('empty').textContent = L('構造を読み込むと、ここに模式図が描かれます。', 'Load a structure to draw its schematic here.');
+  $('empty').innerHTML = `<div class="card"><h2>${L('座標から模式図を描きます', 'Schematic figures from coordinates')}</h2>
+<ol><li>${L('上の欄に PDB ID を入れて「読み込む」。手元のファイル（.pdb / .cif）は「ファイルを開く」か、ここへドロップ。ShikaMol の「ShikaArt で模式図にする」からも開けます。', 'Enter a PDB ID above and press Load, open a file (.pdb / .cif) or drop it here, or use "Schematic in ShikaArt" in ShikaMol.')}</li>
+<li>${L('図をドラッグして向きを決めます（Shift + ドラッグで画面の面内に回転）。', 'Drag the figure to turn it (Shift + drag turns it in the plane of the screen).')}</li>
+<li>${L('左の操作パネルで玉の大きさ・色・名前・凡例・DNA の描き方を変えます。名前と凡例はドラッグで動かせます。', 'Change bead size, colours, names, the legend and the DNA in the control panel. Names and the legend can be dragged.')}</li>
+<li>${L('右上の SVG で書き出して、Illustrator や Inkscape で仕上げます（チェーンごとに名前の付いたグループ）。', 'Export SVG (top right) and finish it in Illustrator or Inkscape (a named group per chain).')}</li></ol>
+<div class="ex">${L('例：', 'Examples: ')}<button data-ex="1KX5">1KX5 ${L('ヌクレオソーム', 'nucleosome')}</button><button data-ex="1TRO">1TRO ${L('Trp リプレッサー', 'Trp repressor')}</button></div></div>`;
+  $('empty').querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { $('pdbId').value = b.dataset.ex; loadId(); });
+  $('bHelp').title = L('操作のしかたを表示します', 'Show how to handle the figure');
+  tipsFill();
 }
+function tipsFill() {
+  $('tips').innerHTML = `<b>${L('ドラッグ', 'Drag')}</b> ${L('回す', 'turn')} ・ <b>Shift + ${L('ドラッグ', 'drag')}</b> ${L('面内に回す', 'turn in the screen plane')} ・ <b>${L('名前・凡例をドラッグ', 'Drag a name or the legend')}</b> ${L('移動', 'move it')}<br>${L('色はパネルの四角を押して選びます。仕上げは SVG で書き出して。', 'Press a swatch in the panel to pick a colour. Export SVG to finish the figure by hand.')}<button title="${L('閉じる', 'Close')}">×</button>`;
+  $('tips').querySelector('button').onclick = () => { $('tips').hidden = true; try { localStorage.setItem('shikaart_tips', 'off'); } catch (e) {} };
+}
+// the tips show with the first figure until closed; ? brings them back
+const tipsShow = () => { if (M) $('tips').hidden = false; };
+$('bHelp').onclick = () => { try { localStorage.removeItem('shikaart_tips'); } catch (e) {} if (M) tipsShow(); else $('empty').hidden = false; };
 $('bLoad').onclick = loadId;
 $('pdbId').addEventListener('keydown', e => { if (e.key === 'Enter') loadId(); });
 $('bFile').onclick = () => $('file').click();

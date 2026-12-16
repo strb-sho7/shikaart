@@ -51,7 +51,7 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 - Drawing: `panelSVG` (painter's order by mean depth: beads, DNA in pieces of
   4 points whose fills overlap so the joints do not show); see-through DNA (`S.dnaA < 1`) keeps its depth: DNA pieces go in groups `<tag>_DNA[_n]` carrying the opacity, a piece joining the last
   group when no bead drawn since touches it on the page; outlines are cut into `<tag>_outlines[_n]` placed under each group (`colourEdges(list, tag, cuts)`).
-  Outline colour `S.lineCol` chain (each colour darkened) | one (`LINE_ONE`, dark grey), through `edgeCol`. Pinholes of background shut in within `HOLE` 4 Å count as inside (`enclosed`).
+  Outline colour `S.lineCol` one (default) | chain (each colour darkened); one = (`LINE_ONE`, dark grey), through `edgeCol`. Pinholes of background shut in within `HOLE` 4 Å count as inside (`enclosed`).
   `svgText` puts the front view and, if `S.side`, the view turned 90° (`sideOf`) side by side. Units are Å.
 - Beads (the only style: the outlined-shape style, with σ, tails and shading, was removed when the owner found the beads enough;
   `restore` drops its old settings; `S.beadR`): one flat disc per CA, every chain's discs sorted
@@ -80,6 +80,8 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 - From ShikaMol ("ShikaArt で模式図にする", ShikaMol's `artSend`): opened at `#shikamol-art` (`molOpener`), posts
   `shikaart-ready`, gets `{pdb | file, name, R, chains: [{id, col, hide}]}`; `R` replaces `S.R` and the chain colours and hidden
   chains replace the saved ones (the point is to draw what was set up there). `openStructure` returns whether it loaded.
+- Guide: `#empty` holds the steps and example buttons (`data-ex`, written in `texts()`); `#tips` (`tipsFill`, `tipsShow`) over the figure's lower
+  left after a load until closed (localStorage `shikaart_tips` = off); `#bHelp` (?) clears that and shows them again.
 - Export: `exportSvg`, `exportPng` (3× the nominal size, 12 px/Å).
 
 ## Testing
