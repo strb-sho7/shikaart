@@ -23,7 +23,14 @@ button.on { border-color: var(--acc); background: #5aa9ff26; }
 button:disabled { opacity: .5; cursor: default; }
 select, input[type=text], input[type=number] { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; }
 input[type=checkbox], input[type=range] { accent-color: var(--acc); }
-input[type=color] { width: 30px; height: 22px; padding: 0; border: 1px solid var(--line); background: none; border-radius: 4px; }
+button.sw { width: 30px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; flex: none; }
+#pop { position: fixed; z-index: 60; display: none; background: #1c1f26; border: 1px solid #3a4352; border-radius: 10px; padding: 10px; box-shadow: 0 10px 30px #000a; width: 292px; }
+#pop .grid { display: grid; grid-template-columns: repeat(8, 30px); gap: 4px; }
+#pop .c { width: 30px; height: 30px; border-radius: 5px; border: 2px solid transparent; cursor: pointer; padding: 0; }
+#pop .c:hover, #pop .c.on { border-color: #fff; }
+#pop .nm { font-size: 12px; color: var(--sub); height: 18px; margin: 6px 0 2px; font-family: ui-monospace, monospace; }
+#pop .lbl { font-size: 11px; color: var(--sub); margin: 8px 0 4px; }
+#pop .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 main { flex: 1; display: flex; min-height: 0; }
 aside { width: var(--sw); flex: none; overflow: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 6px 10px 20px; }
 aside details { border-bottom: 1px solid var(--line); padding: 6px 0; }
@@ -32,7 +39,6 @@ aside summary { font-weight: 600; cursor: pointer; }
 .r > span.l { width: 78px; color: var(--sub); flex: none; }
 .r input[type=range] { flex: 1; min-width: 80px; }
 .hint { color: var(--sub); font-size: 12px; margin: 4px 0; }
-.presets button { flex: 1; padding: 4px 2px; }
 #chains .c, #hets .c { display: flex; align-items: center; gap: 5px; margin: 3px 0; }
 #chains .c input[type=text], #hets .c input[type=text] { width: 78px; }
 #hets .c .n { color: var(--sub); font-size: 12px; }
@@ -66,6 +72,7 @@ aside summary { font-weight: 600; cursor: pointer; }
   <div id="view"><canvas id="prev" hidden></canvas><div id="empty"></div></div>
 </main>
 <div id="status"></div>
+<div id="pop"></div>
 <script src="../shikamol/ngl.js"></script>
 <script>if (!window.NGL) document.write('<script src="https://unpkg.com/ngl@2.3.1/dist/ngl.js"><\/script>');</script>
 <script>
@@ -81,11 +88,10 @@ function status(msg, err) { const s = $('status'); s.textContent = msg; s.classN
    M: the molecule as read (chains with atoms, CA traces, nucleotides; derived duplex axes).
    S: the settings of the figure, saved per structure name. */
 let M = null;
-const DEF = { sigma: 1.2, shade: 'flat', outl: 'sil', style: 'beads', beadR: 3.5, beadSoft: 0, tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
+const DEF = { beadR: 3.5, beadSoft: 0, dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
   side: true, labels: true, fs: 5.5, lw: 0.8, pal: 'pastel', R: null, ch: {}, lab: {},
   hetShow: true, hetR: 2.2, hetLab: false, het: {} };
 let S = JSON.parse(JSON.stringify(DEF));
-const PRESETS = [[1.2, L('① 塊', '① Blob')], [5, L('③ イラスト', '③ Illustration')], [10, L('⑤ 模式図', '⑤ Schematic')]];
 // One hue per kind of molecule (entity); copies of it get darker and lighter shades of that hue.
 // Buffer, cryoprotectant and precipitant molecules that rarely belong in a mechanism figure: hidden at first.
 const HET_NOISE = new Set(['GOL', 'EDO', 'PEG', 'PGE', 'PG4', '1PE', 'P6G', 'MPD', 'MRD', 'DMS', 'ACT', 'ACY', 'FMT', 'TRS', 'EPE',
@@ -185,7 +191,6 @@ async function readStructure(src, name) {
   // kinds in the order met, each with its default colour
   m.hetKinds = [];
   for (const h of m.hets) if (!m.hetKinds.some(k => k.rn === h.rn)) m.hetKinds.push({ rn: h.rn, col: HET_COLS[m.hetKinds.length % HET_COLS.length] });
-  findCores(m);
   findDuplexes(m);
   // centre and default view: look down the shortest principal axis (the flattest view)
   let n = 0; const cen = [0, 0, 0];
@@ -203,37 +208,6 @@ async function readStructure(src, name) {
   for (const c of list) for (let i = 0; i < c.xyz.length; i += 3) r = Math.max(r, Math.hypot(c.xyz[i] - m.cen[0], c.xyz[i + 1] - m.cen[1], c.xyz[i + 2] - m.cen[2]));
   m.rad = r;
   return m;
-}
-
-/* Flexible tails: the core of a chain is one continuous stretch that starts and ends with ten
-   crowded residues in a row (CA with >= 14 CA neighbours within 12 A, majority over 7 residues).
-   What lies beyond it at each end is a tail, drawn as a line when the figure is abstract. */
-function findCores(m) {
-  const ca = [];
-  for (const c of m.prot) c.res.forEach((r, i) => { if (r.at.CA) ca.push({ c, i, x: r.at.CA }); });
-  const cell = 12, grid = new Map(), key = (x, y, z) => x + ',' + y + ',' + z;
-  for (const p of ca) { const k = key(...p.x.map(v => Math.floor(v / cell))); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(p); }
-  for (const p of ca) {
-    const g = p.x.map(v => Math.floor(v / cell)); let n = 0;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++)
-      for (const q of grid.get(key(g[0] + dx, g[1] + dy, g[2] + dz)) || [])
-        if ((q.x[0] - p.x[0]) ** 2 + (q.x[1] - p.x[1]) ** 2 + (q.x[2] - p.x[2]) ** 2 < cell * cell) n++;
-    p.c.res[p.i].dense = n >= 15;  // the count includes the residue itself
-  }
-  for (const c of m.prot) {
-    const R = c.res, raw = R.map(r => r.dense ? 1 : 0);
-    const sm = raw.map((_, i) => { let s = 0, k = 0; for (let j = Math.max(0, i - 3); j <= Math.min(R.length - 1, i + 3); j++) { s += raw[j]; k++; } return s / k >= 0.5; });
-    const run = 10, ok = [];
-    for (let i = 0; i + run <= R.length; i++) { let all = true; for (let j = i; j < i + run; j++) if (!sm[j]) { all = false; break; } if (all) ok.push(i); }
-    if (!ok.length) { c.core = [0, R.length - 1]; c.tails = []; continue; }
-    const a = ok[0], b = ok[ok.length - 1] + run - 1;
-    c.core = [a, b];
-    // each tail includes the core residue it leaves from, so the line starts at the blob
-    c.tails = [R.slice(0, a + 1).reverse(), R.slice(b)].filter(t => t.length >= 4);
-    const idx = [];
-    for (let i = a; i <= b; i++) idx.push(...R[i].atoms);
-    c.coreIdx = idx;
-  }
 }
 
 /* Duplexes: base pairs by purine N1 - pyrimidine N3 distance; the helix axis runs through the
@@ -400,73 +374,6 @@ function openPath(p) {
   return s;
 }
 
-/* The outline of one chain: its projected atoms, blurred by sigma, cut at the level that keeps the
-   area of the chain's real silhouette (atoms as 2.4 A discs, holes filled). Sizes therefore stay
-   true at every abstraction; only detail goes. */
-const silCache = new Map();
-function silhouetteArea(key, P) {
-  if (silCache.has(key)) return silCache.get(key);
-  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const [x, y] of P) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-  const r = 2.4, g = Math.max(0.5, (x1 - x0 + 2 * r) / 700, (y1 - y0 + 2 * r) / 700);
-  x0 -= r + g; y0 -= r + g;
-  const W = Math.ceil((x1 - x0 + r + g) / g) + 1, H = Math.ceil((y1 - y0 + r + g) / g) + 1;
-  const occ = new Uint8Array(W * H), rr = Math.ceil(r / g);
-  for (const [x, y] of P) {
-    const ci = Math.round((x - x0) / g), cj = Math.round((y - y0) / g);
-    for (let dj = -rr; dj <= rr; dj++) for (let di = -rr; di <= rr; di++) if (di * di + dj * dj <= (r / g) ** 2) occ[(cj + dj) * W + ci + di] = 1;
-  }
-  // fill holes: everything not reachable from the border counts
-  const out = new Uint8Array(W * H), st = [];
-  for (let i = 0; i < W; i++) st.push(i, (H - 1) * W + i);
-  for (let j = 0; j < H; j++) st.push(j * W, j * W + W - 1);
-  let n = 0;
-  while (st.length) {
-    const k = st.pop(); if (out[k] || occ[k]) continue; out[k] = 1; n++;
-    const i = k % W, j = (k - i) / W;
-    if (i > 0) st.push(k - 1); if (i < W - 1) st.push(k + 1); if (j > 0) st.push(k - W); if (j < H - 1) st.push(k + W);
-  }
-  const a = (W * H - n) * g * g;
-  silCache.set(key, a);
-  return a;
-}
-
-/* The chain's solid silhouette (atoms as 2.4 A discs, holes filled) on the fine grid of the frame.
-   Blurring this instead of the atom density gives outlines that follow the real edge and only round it
-   off; the density made lumps and notches wherever atoms were sparse, which read as fake relief. */
-const maskCache = new Map();
-function solidMask(key, P, box) {
-  if (maskCache.has(key)) return maskCache.get(key);
-  const g = box.g, W = Math.ceil((box.x1 - box.x0) / g) + 1, H = Math.ceil((box.y1 - box.y0) / g) + 1;
-  const r = 2.4, rr = Math.ceil(r / g), occ = new Uint8Array(W * H);
-  for (const [x, y] of P) {
-    const ci = Math.round((x - box.x0) / g), cj = Math.round((y - box.y0) / g);
-    for (let dj = -rr; dj <= rr; dj++) { const j = cj + dj; if (j < 0 || j >= H) continue;
-      for (let di = -rr; di <= rr; di++) { const i = ci + di; if (i >= 0 && i < W && di * di + dj * dj <= (r / g) ** 2) occ[j * W + i] = 1; } }
-  }
-  const out = new Uint8Array(W * H), st = [];
-  for (let i = 0; i < W; i++) st.push(i, (H - 1) * W + i);
-  for (let j = 0; j < H; j++) st.push(j * W, j * W + W - 1);
-  while (st.length) {
-    const k = st.pop(); if (out[k] || occ[k]) continue; out[k] = 1;
-    const i = k % W, j = (k - i) / W;
-    if (i > 0) st.push(k - 1); if (i < W - 1) st.push(k + 1); if (j > 0) st.push(k - W); if (j < H - 1) st.push(k + W);
-  }
-  const m = { W, H, f: Float32Array.from(out, v => 1 - v) };
-  if (maskCache.size > 400) maskCache.clear();  // every turn of the view adds entries
-  maskCache.set(key, m);
-  return m;
-}
-// the fine mask averaged onto a coarser grid (cell fractions), so large blurs stay cheap
-function poolMask(m, box, g, W, H) {
-  const f = new Float32Array(W * H), s = box.g / g, w = s * s;
-  for (let j = 0; j < m.H; j++) for (let i = 0; i < m.W; i++) {
-    const v = m.f[j * m.W + i]; if (!v) continue;
-    const I = Math.min(W - 1, Math.floor(i * s)), J = Math.min(H - 1, Math.floor(j * s));
-    f[J * W + I] += v * w;
-  }
-  return f;
-}
 // Taubin smoothing of a closed contour: takes off the grid's small wiggles without shrinking the shape
 function fair(l, g) {
   let p = l.map(q => q.slice());
@@ -477,64 +384,6 @@ function fair(l, g) {
   return p;
 }
 
-function blur(f, W, H, s) {  // separable Gaussian, s in grid units
-  if (s < 0.3) return f;
-  const r = Math.ceil(3 * s), k = new Float32Array(2 * r + 1);
-  let sum = 0; for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-i * i / (2 * s * s)); sum += k[i + r]; }
-  for (let i = 0; i < k.length; i++) k[i] /= sum;
-  const t = new Float32Array(W * H), o = new Float32Array(W * H);
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let v = 0; for (let d = -r; d <= r; d++) { const ii = i + d; if (ii >= 0 && ii < W) v += f[j * W + ii] * k[d + r]; } t[j * W + i] = v; }
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let v = 0; for (let d = -r; d <= r; d++) { const jj = j + d; if (jj >= 0 && jj < H) v += t[jj * W + i] * k[d + r]; } o[j * W + i] = v; }
-  return o;
-}
-
-function chainShape(c, pr, Rkey, sigma, trim, box) {
-  const idx = trim && c.coreIdx ? c.coreIdx : null;
-  const P = [], n = idx ? idx.length : c.xyz.length / 3;
-  let zs = 0;
-  for (let t = 0; t < n; t++) { const i = idx ? idx[t] : t; const q = pr(c.xyz[3 * i], c.xyz[3 * i + 1], c.xyz[3 * i + 2]); P.push(q); zs += q[2]; }
-  const A = silhouetteArea(c.id + '|' + (idx ? 1 : 0) + '|' + Rkey, P);
-  // coarser grids for larger blur keep the cost flat; the spline hides the pixels
-  const g = Math.max(box.g, sigma / 2.5);
-  const W = Math.ceil((box.x1 - box.x0) / g) + 1, H = Math.ceil((box.y1 - box.y0) / g) + 1;
-  let f;
-  if (S.outl === 'dens') {
-    f = new Float32Array(W * H);
-    for (const [x, y] of P) {  // bilinear splat
-      const u = (x - box.x0) / g, v = (y - box.y0) / g, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-      if (i < 0 || j < 0 || i + 1 >= W || j + 1 >= H) continue;
-      f[j * W + i] += (1 - fu) * (1 - fv); f[j * W + i + 1] += fu * (1 - fv); f[(j + 1) * W + i] += (1 - fu) * fv; f[(j + 1) * W + i + 1] += fu * fv;
-    }
-  } else f = poolMask(solidMask(c.id + '|' + (idx ? 1 : 0) + '|' + Rkey, P, box), box, g, W, H);
-  const d = blur(f, W, H, sigma / g);
-  const k = Math.max(1, Math.min(W * H - 1, Math.round(A / (g * g))));
-  const sorted = Float32Array.from(d).sort();
-  const lev = Math.max(sorted[W * H - k], 1e-6);
-  const minA = Math.max(25, (idx ? 0.04 : 0.01) * A);  // drop specks (and bits left over by trimming)
-  const loops = march(d, W, H, lev)
-    .map(l => l.map(([i, j]) => [box.x0 + i * g, box.y0 + j * g]))
-    .filter(l => Math.abs(area(l)) >= minA)
-    .map(l => { const s = simplify([...fair(l, g), l[0]], Math.max(0.15, 0.25 * g)); s.pop(); return s; });
-  let cx = 0, cy = 0; for (const p of P) { cx += p[0]; cy += p[1]; }
-  return { d: loops.map(closedPath).join(''), z: zs / n, cx: cx / n, cy: cy / n };
-}
-
-/* How the tails look at a given abstraction (when the tail setting is "auto"):
-   below 2 A they are part of the blob; 2-3 A cross-fade to lines; the lines then get thinner and fainter;
-   from 10 A they are gone. */
-function tailStage(sig) {
-  const t = S.tail;
-  if (t === 'blob') return { blob: 1, line: 0, w: 1 };
-  if (t === 'line') return { blob: 0, line: 1, w: 1 };
-  if (t === 'hide') return { blob: 0, line: 0, w: 1 };
-  if (sig < 2) return { blob: 1, line: 0, w: 1 };
-  if (sig < 3) { const u = sig - 2; return { blob: 1 - u, line: u, w: 1 }; }
-  if (sig >= 10) return { blob: 0, line: 0, w: 1 };
-  const u = (sig - 3) / 7;
-  return { blob: 0, line: 1 - 0.8 * u ** 1.5, w: 1 - 0.7 * u };
-}
-// matte unless asked: the relief filter made the shapes look falsely three-dimensional
-const shadeOn = sig => S.shade === 'soft';
 
 /* ---------- drawing ---------- */
 function bounds(pr) {
@@ -543,42 +392,23 @@ function bounds(pr) {
     const [x, y] = pr(c.xyz[i], c.xyz[i + 1], c.xyz[i + 2]);
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
   }
-  const pad = 14;  // the same frame at every sigma, so sizes can be compared
-  const span = Math.max(x1 - x0, y1 - y0) + 2 * pad;
-  return { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad, g: Math.max(0.5, span / 420) };
+  const pad = 14;
+  return { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
 }
 
 function panelSVG(R, tag, ox) {
-  const pr = projector(R), Rkey = R.flat().map(v => v.toFixed(3)).join(','), box = bounds(pr), sig = S.sigma;
-  const ts = tailStage(sig), soft = shadeOn(sig), items = [];
+  const pr = projector(R), box = bounds(pr), items = [];
   const beadLab = [];
   for (const c of M.prot) {
     const st = S.ch[c.id]; if (st && st.hide) continue;
-    if (S.style === 'beads') {
-      /* One flat disc per CA, all chains sorted together by depth: the look of the preview drawn while
-         turning, which reads well as it is (no outline, no blur). */
-      let n = 0, cx = 0, cy = 0;
-      const Q = [];
-      for (const r of c.res) if (r.at.CA) { const q = pr(...r.at.CA); Q.push(q); cx += q[0]; cy += q[1]; n++; }
-      if (n) beadLab.push({ c, cx: cx / n, cy: cy / n });
-      if (S.beadSoft > 0) items.push(...softBeads(c, Q));
-      else for (const q of Q) items.push({ k: 'bead', z: q[2], c, p: q });
-      continue;
-    }
-    const trimmed = ts.blob < 1 && c.coreIdx;
-    const sh = chainShape(c, pr, Rkey, sig, trimmed, box);
-    items.push({ k: 'prot', z: sh.z, c, sh, a: 1 });
-    // cross-fade: the whole chain (tails included) fades out under the trimmed one, so only its tails show
-    if (trimmed && ts.blob > 0) items.push({ k: 'prot', z: sh.z - 2e-4, c, sh: chainShape(c, pr, Rkey, sig, false, box), a: ts.blob, ghost: 1 });
-    if (ts.line > 0 && c.coreIdx) for (const t of c.tails) {
-      let pts = t.filter(r => r.at.CA).map(r => r.at.CA);
-      if (pts.length < 4) continue;
-      // smooth the CA zigzag (window 5), keep both ends, and thin out every other point
-      const sm = pts.map((p, i) => { if (i === 0 || i === pts.length - 1) return p; const s = [0, 0, 0]; let k = 0; for (let j = Math.max(0, i - 2); j <= Math.min(pts.length - 1, i + 2); j++) { s[0] += pts[j][0]; s[1] += pts[j][1]; s[2] += pts[j][2]; k++; } return s.map(v => v / k); });
-      pts = sm.filter((_, i) => i % 2 === 0 || i === sm.length - 1);
-      // drawn just under its own blob, so the line seems to leave from the edge
-      items.push({ k: 'tail', z: sh.z - 1e-4, c, pts: pts.map(p => pr(...p)), a: ts.line, w: ts.w });
-    }
+    /* One flat disc per CA, all chains sorted together by depth: the look of the preview drawn while
+       turning, which reads well as it is. */
+    let n = 0, cx = 0, cy = 0;
+    const Q = [];
+    for (const r of c.res) if (r.at.CA) { const q = pr(...r.at.CA); Q.push(q); cx += q[0]; cy += q[1]; n++; }
+    if (n) beadLab.push({ c, cx: cx / n, cy: cy / n });
+    if (S.beadSoft > 0) items.push(...softBeads(c, Q));
+    else for (const q of Q) items.push({ k: 'bead', z: q[2], c, p: q });
   }
   if (S.dnaShow) {
     const add = (ax, w) => {
@@ -639,19 +469,7 @@ function panelSVG(R, tag, ox) {
       const id = it.rung ? `${tag}_bp_${++nb}` : it.name ? `${tag}_DNA_${it.name}_${(np[it.name] = (np[it.name] || 0) + 1)}` : `${tag}_DNA_${++nd}`;
       const col = it.col || S.dnaCol, edge = it.col ? mix(it.col, '#000000', 0.5) : dnaEdge, ew = it.col ? Math.max(0.5, S.lw) : 1.2;
       out.push(`<g id="${id}"><polyline points="${pl(it.seg)}" fill="none" stroke="${edge}" stroke-width="${f1(it.w + ew)}" stroke-linejoin="round" stroke-linecap="round"/>` +
-        `<polyline points="${pl(it.fill)}" fill="none" stroke="${col}" stroke-width="${f1(it.w)}" stroke-linejoin="round" stroke-linecap="round"/>` +
-        (soft && !it.col ? `<polyline points="${pl(it.seg)}" fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="${f1(it.w * 0.2)}" stroke-linecap="round" stroke-linejoin="round" transform="translate(${f1(-it.w * 0.15)},${f1(-it.w * 0.17)})"/>` : '') + '</g>');
-    } else if (it.k === 'tail') {
-      const col = chainCol(it.c), d = openPath(it.pts);
-      out.push(`<g id="${tag}_${esc(it.c.id)}_tail" opacity="${f1(it.a)}"><path d="${d}" fill="none" stroke="${mix(col, '#000000', 0.45)}" stroke-width="${f1(2.2 * it.w)}" stroke-linecap="round" stroke-linejoin="round"/>` +
-        `<path d="${d}" fill="none" stroke="${col}" stroke-width="${f1(1.2 * it.w)}" stroke-linecap="round" stroke-linejoin="round"/></g>`);
-    } else {
-      const col = chainCol(it.c);
-      out.push(`<path id="${tag}_${esc(it.c.id)}${it.ghost ? '_full' : ''}" d="${it.sh.d}" fill="${col}" fill-rule="evenodd" stroke="${mix(col, '#000000', 0.45)}" stroke-width="${S.lw}" stroke-linejoin="round"${it.a < 1 ? ` opacity="${f1(it.a)}"` : ''}${soft ? ' filter="url(#soft)"' : ''}/>`);
-      if (!it.ghost && S.labels) {
-        const st = S.ch[it.c.id] || {}, off = S.lab[tag + ':' + it.c.id] || [0, 0];
-        labels.push(`<text data-lab="${tag}:${esc(it.c.id)}" x="${f1(it.sh.cx + off[0])}" y="${f1(-it.sh.cy + off[1] + S.fs * 0.35)}" text-anchor="middle" font-size="${S.fs}" font-weight="bold" font-family="Helvetica,Arial,sans-serif" fill="#222" stroke="#fff" stroke-width="${f1(S.fs * 0.22)}" paint-order="stroke">${esc(st.label != null ? st.label : it.c.id)}</text>`);
-      }
+        `<polyline points="${pl(it.fill)}" fill="none" stroke="${col}" stroke-width="${f1(it.w)}" stroke-linejoin="round" stroke-linecap="round"/></g>`);
     }
   }
   bClose();
@@ -849,16 +667,7 @@ function svgText() {
   const R = rot(), A = panelSVG(R, 'front', 0);
   let w = A.w, h = A.h, body = A.svg;
   if (S.side) { const B = panelSVG(sideOf(R), 'side', A.w + 10); body += B.svg; w += 10 + B.w; h = Math.max(h, B.h); }
-  // filter sizes are in A, like the drawing, so the look does not depend on the zoom
-  const defs = `<defs><filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
-<feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
-<feSpecularLighting in="b" surfaceScale="5" specularConstant="0.55" specularExponent="18" lighting-color="#fff" result="s"><feDistantLight azimuth="225" elevation="50"/></feSpecularLighting>
-<feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/>
-<feGaussianBlur in="SourceAlpha" stdDeviation="2" result="b2"/><feOffset in="b2" dx="1.5" dy="2" result="o"/>
-<feComposite in="SourceAlpha" in2="o" operator="out" result="rim"/><feFlood flood-color="#000" flood-opacity="0.18"/>
-<feComposite in2="rim" operator="in" result="shade"/>
-<feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/><feMergeNode in="s2"/></feMerge></filter></defs>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(w)} ${f1(h)}" width="${Math.round(w * 4)}" height="${Math.round(h * 4)}">${defs}<rect width="100%" height="100%" fill="#fff"/>${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f1(w)} ${f1(h)}" width="${Math.round(w * 4)}" height="${Math.round(h * 4)}"><rect width="100%" height="100%" fill="#fff"/>${body}</svg>`;
 }
 
 let drawPending = 0;
@@ -874,7 +683,7 @@ function draw() {
     svg.removeAttribute('width'); svg.removeAttribute('height');
     hookSvg(svg);
     save();
-    status(L(`描画しました（σ ${S.sigma.toFixed(1)} Å、${Math.round(performance.now() - t0)} ms）`, `Drawn (σ ${S.sigma.toFixed(1)} Å, ${Math.round(performance.now() - t0)} ms)`));
+    status(L(`描画しました（${Math.round(performance.now() - t0)} ms）`, `Drawn (${Math.round(performance.now() - t0)} ms)`));
   });
 }
 
@@ -942,23 +751,11 @@ function panel() {
   for (const c of M.prot) { if (!ent.has(c.ent)) ent.set(c.ent, []); ent.get(c.ent).push(c); }
   sd.innerHTML = `
 <details open><summary>${L('タンパク質の描き方', 'Proteins')}</summary>
-  <div class="r"><select id="style"><option value="beads">${L('玉（Cα）', 'Beads (Cα)')}</option><option value="shape">${L('輪郭（形）', 'Outlined shapes')}</option></select></div>
+  <p class="hint">${L('Cα ごとの玉を奥行き順に重ねて描きます。', 'One bead per Cα, drawn in depth order.')}</p>
   <div class="r" id="rBead"><span class="l">${L('玉の大きさ', 'Bead size')} <b id="beadRV"></b> Å</span><input id="beadR" type="range" min="2" max="6" step="0.1"></div>
   <div class="r" id="rSoft"><span class="l">${L('つなぎ', 'Joins')} <b id="beadSoftV"></b></span><input id="beadSoft" type="range" min="0" max="4" step="0.1"></div>
   <p class="hint" id="hSoft">${L('0 で玉のまま。上げるほど隣の玉となめらかにつながります。', '0: plain beads. Higher: neighbouring beads join smoothly.')}</p>
   <div class="r"><span class="l">${L('輪郭線', 'Outline')}</span><input id="lw" type="range" min="0" max="2" step="0.1"></div>
-</details>
-<details open id="secAbs"><summary>${L('抽象度', 'Abstraction')}</summary>
-  <div class="r presets">${PRESETS.map(([s, t]) => `<button data-sig="${s}">${t}</button>`).join('')}</div>
-  <div class="r"><span class="l">σ <b id="sigV"></b> Å</span><input id="sig" type="range" min="1" max="12" step="0.1"></div>
-  <p class="hint">${L('左ほど構造そのまま、右ほど単純な塊になります。大きさは保たれます。', 'Left: close to the surface; right: simple blobs. Sizes are kept.')}</p>
-  <div class="r"><span class="l">${L('陰影', 'Shading')}</span><select id="shade">
-    <option value="flat">${L('つや消し（べた塗り）', 'Matte (flat)')}</option><option value="soft">${L('つやと陰影', 'Soft')}</option></select></div>
-  <div class="r"><span class="l">${L('輪郭の元', 'Outline from')}</span><select id="outl">
-    <option value="sil">${L('分子の外形', 'Silhouette')}</option><option value="dens">${L('原子の密度（旧）', 'Atom density (old)')}</option></select></div>
-  <div class="r"><span class="l">${L('尾部', 'Tails')}</span><select id="tail">
-    <option value="auto">${L('自動（塊→線→なし）', 'Auto (blob → line → none)')}</option><option value="blob">${L('塊に含める', 'In the blob')}</option>
-    <option value="line">${L('線で描く', 'As lines')}</option><option value="hide">${L('描かない', 'Hidden')}</option></select></div>
 </details>
 <details open><summary>${L('向き', 'View')}</summary>
   <p class="hint">${L('図をドラッグすると回せます。', 'Drag the drawing to turn it.')}</p>
@@ -966,7 +763,7 @@ function panel() {
   <div class="r"><button id="bReset">${L('最初の向き', 'Reset')}</button><label><input id="sideOn" type="checkbox"> ${L('90° 回した図も並べる', 'Add a view turned 90°')}</label></div>
 </details>
 <details open><summary>${L('DNA / RNA', 'DNA / RNA')}</summary>
-  <div class="r"><label><input id="dnaShow" type="checkbox"> ${L('描く', 'Show')}</label><input id="dnaCol" type="color"></div>
+  <div class="r"><label><input id="dnaShow" type="checkbox"> ${L('描く', 'Show')}</label><button class="sw" id="dnaCol"></button></div>
   <div class="r"><span class="l">${L('不透明度', 'Opacity')}</span><input id="dnaA" type="range" min="0.1" max="1" step="0.05"></div>
   <div class="r"><span class="l">${L('描き方', 'Style')}</span><select id="dnaSty"><option value="helix">${L('二重らせん', 'Double helix')}</option><option value="tube">${L('筒（らせん軸）', 'Tube (helix axis)')}</option></select></div>
   <div class="r" id="rDnaW"><span class="l">${L('太さ', 'Width')} <b id="dnaWV"></b> Å</span><input id="dnaW" type="range" min="6" max="24" step="1"></div>
@@ -979,7 +776,7 @@ function panel() {
   <p class="hint">${S.pal === 'mol' ? L('同じ配列のチェーンは同じ色の濃淡になります。', 'Copies of one molecule share a hue. ') : L('チェーンごとにパレットの色を順に使います。', 'Each chain takes the next palette colour. ')}${L('名前は図の上でドラッグできます。', 'Drag a label to move it.')}</p>
   <div id="chains">${[...ent.values()].map(cs => `<div class="ent">${L('分子', 'Molecule')} ${esc(cs[0].id)}（${cs[0].res.length} ${L('残基', 'residues')}）× ${cs.length}</div>` + cs.map(c => {
     const st = S.ch[c.id] || {};
-    return `<div class="c" data-c="${esc(c.id)}"><input type="checkbox" ${st.hide ? '' : 'checked'}><span class="id">${esc(c.id)}</span><input type="color" value="${chainCol(c)}"><input type="text" value="${esc(st.label != null ? st.label : c.id)}"></div>`;
+    return `<div class="c" data-c="${esc(c.id)}"><input type="checkbox" ${st.hide ? '' : 'checked'}><span class="id">${esc(c.id)}</span><button class="sw" style="background:${chainCol(c)}"></button><input type="text" value="${esc(st.label != null ? st.label : c.id)}"></div>`;
   }).join('')).join('')}</div>
   <div class="r"><button id="bLabReset">${L('名前の位置を戻す', 'Reset label positions')}</button></div>
 </details>
@@ -987,15 +784,15 @@ function panel() {
   ${M.hetKinds.length ? `<div class="r"><label><input id="hetShow" type="checkbox"> ${L('印を描く', 'Show marks')}</label><label><input id="hetLab" type="checkbox"> ${L('名前', 'Names')}</label></div>
   <div class="r"><span class="l">${L('大きさ', 'Size')} <b id="hetRV"></b> Å</span><input id="hetR" type="range" min="0.8" max="6" step="0.2"></div>
   <p class="hint">${L('座標の中心に印を置きます。緩衝液成分などは最初は隠しています。SVG では種類ごと・一つずつ名前の付いたグループになります。', 'A mark at the centre of each one. Buffer components start hidden. In the SVG, each kind and each mark is a named group.')}</p>
-  <div id="hets">${M.hetKinds.map(k => `<div class="c" data-h="${esc(k.rn)}"><input type="checkbox" ${hetOn(k.rn) ? 'checked' : ''}><span class="id">${esc(k.rn)}</span><input type="color" value="${hetCol(k)}"><input type="text" value="${esc(hetName(k.rn))}"><span class="n">× ${M.hets.filter(h => h.rn === k.rn).length}</span></div>`).join('')}</div>`
+  <div id="hets">${M.hetKinds.map(k => `<div class="c" data-h="${esc(k.rn)}"><input type="checkbox" ${hetOn(k.rn) ? 'checked' : ''}><span class="id">${esc(k.rn)}</span><button class="sw" style="background:${hetCol(k)}"></button><input type="text" value="${esc(hetName(k.rn))}"><span class="n">× ${M.hets.filter(h => h.rn === k.rn).length}</span></div>`).join('')}</div>`
   : `<p class="hint">${L('ありません', 'None')}</p>`}
 </details>`;
   const bind = (id, k, conv = v => v) => {
     const e = $(id); if (e.type === 'checkbox') e.checked = S[k]; else e.value = S[k];
     e.addEventListener(e.type === 'range' ? 'input' : 'change', () => { S[k] = e.type === 'checkbox' ? e.checked : conv(e.value); sync(); draw(); });
   };
-  bind('sig', 'sigma', Number); bind('shade', 'shade'); bind('style', 'style'); bind('beadR', 'beadR', Number); bind('beadSoft', 'beadSoft', Number); bind('outl', 'outl'); bind('tail', 'tail'); bind('lw', 'lw', Number);
-  bind('sideOn', 'side'); bind('dnaShow', 'dnaShow'); bind('dnaCol', 'dnaCol'); bind('dnaA', 'dnaA', Number); bind('dnaW', 'dnaW', Number);
+  bind('beadR', 'beadR', Number); bind('beadSoft', 'beadSoft', Number); bind('lw', 'lw', Number);
+  bind('sideOn', 'side'); bind('dnaShow', 'dnaShow'); bind('dnaA', 'dnaA', Number); bind('dnaW', 'dnaW', Number);
   bind('dnaSty', 'dnaSty'); bind('bbW', 'bbW', Number);
   bind('labels', 'labels'); bind('fs', 'fs', Number);
   // the chain list shows the colours and the hint names the scheme, so the panel is made again
@@ -1005,34 +802,80 @@ function panel() {
   if (M.hetKinds.length) { bind('hetShow', 'hetShow'); bind('hetLab', 'hetLab'); bind('hetR', 'hetR', Number); }
   sd.querySelectorAll('#hets .c').forEach(row => {
     const rn = row.dataset.h, st = () => S.het[rn] || (S.het[rn] = {});
-    const [cb, col, txt] = row.querySelectorAll('input');
+    const [cb, txt] = row.querySelectorAll('input'), sw = row.querySelector('.sw');
     cb.onchange = () => { st().hide = !cb.checked; draw(); };
-    col.oninput = () => { st().col = col.value; draw(); };
+    sw.onclick = () => openPicker(sw, hetCol(M.hetKinds.find(k => k.rn === rn)), c => { st().col = c; draw(); });
     txt.oninput = () => { st().label = txt.value; draw(); };
   });
-  sd.querySelectorAll('[data-sig]').forEach(b => b.onclick = () => { S.sigma = +b.dataset.sig; $('sig').value = S.sigma; sync(); draw(); });
+  $('dnaCol').style.background = S.dnaCol;
+  $('dnaCol').onclick = () => openPicker($('dnaCol'), S.dnaCol, c => { S.dnaCol = c; draw(); });
   sd.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const [a, d] = b.dataset.t.split(','); turn(a, +d); draw(); });
   $('bReset').onclick = () => { S.R = null; draw(); };
   $('bLabReset').onclick = () => { S.lab = {}; draw(); };
   sd.querySelectorAll('#chains .c').forEach(row => {
     const id = row.dataset.c, st = () => S.ch[id] || (S.ch[id] = {});
-    const [cb, col, txt] = row.querySelectorAll('input');
+    const [cb, txt] = row.querySelectorAll('input'), sw = row.querySelector('.sw');
     cb.onchange = () => { st().hide = !cb.checked; draw(); };
-    col.oninput = () => { st().col = col.value; draw(); };
+    sw.onclick = () => openPicker(sw, chainCol(M.chains.find(c => c.id === id)), c => { st().col = c; draw(); });
     txt.oninput = () => { st().label = txt.value; draw(); };
   });
   sync();
 }
 function sync() {
-  if (!$('sigV')) return;
-  $('sigV').textContent = S.sigma.toFixed(1); $('dnaWV').textContent = S.dnaW;
+  if (!$('dnaWV')) return;
+  $('dnaWV').textContent = S.dnaW;
   $('bbWV').textContent = S.bbW.toFixed(1);
   $('rDnaW').hidden = S.dnaSty !== 'tube'; $('rBbW').hidden = S.dnaSty === 'tube';
   $('beadRV').textContent = S.beadR.toFixed(1);
-  $('rBead').hidden = $('rSoft').hidden = $('hSoft').hidden = S.style !== 'beads';
-  $('beadSoftV').textContent = S.beadSoft > 0 ? S.beadSoft.toFixed(1) + ' Å' : L('なし', 'off'); $('secAbs').hidden = S.style === 'beads';
+  $('beadSoftV').textContent = S.beadSoft > 0 ? S.beadSoft.toFixed(1) + ' Å' : L('なし', 'off');
   if ($('hetRV')) $('hetRV').textContent = S.hetR.toFixed(1);
-  document.querySelectorAll('[data-sig]').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.sig - S.sigma) < 0.05));
+}
+
+/* ---------- colour picker ----------
+   The same named colours (PyMOL's) and the same recent colours as ShikaMol's picker, so a chain can be given
+   the colour it has in the 3D figures; the browser's own picker made that hard. */
+const COLORS = [
+  ['tv_red','#ff3333'],['firebrick','#b22222'],['raspberry','#b34d66'],['salmon','#ff9999'],['deepsalmon','#ff8080'],['warmpink','#d93380'],['hotpink','#ff0080'],['lightpink','#ffbfdd'],
+  ['tv_orange','#ff8c26'],['brightorange','#ffb333'],['lightorange','#ffcc80'],['wheat','#fcd1a5'],['sand','#b88c4d'],['brown','#a6522b'],['yelloworange','#ffde5e'],['tv_yellow','#ffff33'],
+  ['paleyellow','#ffff80'],['olive','#c4b200'],['splitpea','#85bf00'],['chartreuse','#80ff00'],['tv_green','#33ff33'],['limegreen','#00ff80'],['forest','#339933'],['palegreen','#a6e6a6'],
+  ['smudge','#8cb366'],['teal','#00bfbf'],['deepteal','#1a9999'],['lightteal','#66b3b3'],['cyan','#00ffff'],['palecyan','#ccffff'],['skyblue','#3380cc'],['marine','#0080ff'],
+  ['tv_blue','#4d4dff'],['deepblue','#4040a6'],['density','#1a1a99'],['slate','#8080ff'],['lightblue','#bfbfff'],['bluewhite','#d9d9ff'],['purple','#bf00bf'],['deeppurple','#991a99'],
+  ['violet','#ff80ff'],['magenta','#ff00ff'],['lightmagenta','#ff33cc'],['dirtyviolet','#b38080'],['white','#ffffff'],['grey80','#cccccc'],['grey50','#808080'],['grey30','#4d4d4d']
+];
+let popCb = null;
+const recentCols = () => { try { return JSON.parse(localStorage.getItem('pdv_recent') || '[]'); } catch (e) { return []; } };
+function openPicker(anchor, current, cb) {
+  const pop = $('pop'), cur = (current || '').toLowerCase(), recent = recentCols();
+  popCb = c => {
+    anchor.style.background = c;
+    if (!COLORS.some(x => x[1] === c)) try { localStorage.setItem('pdv_recent', JSON.stringify([c, ...recent.filter(x => x !== c)].slice(0, 8))); } catch (e) {}
+    closePicker(); cb(c);
+  };
+  const sw = ([n, c]) => `<button class="c${c.toLowerCase() === cur ? ' on' : ''}" data-c="${c}" data-n="${n}" style="background:${c}" title="${n}"></button>`;
+  pop.innerHTML = `<div class="grid">${COLORS.map(sw).join('')}</div>
+    <div class="nm" id="popName">${(COLORS.find(x => x[1] === cur) || ['', cur])[0] || cur}</div>
+    ${recent.length ? `<div class="lbl">${L('最近使った色', 'Recent colours')}</div><div class="grid">${recent.map(c => sw([c, c])).join('')}</div>` : ''}
+    <div class="row"><span class="hint">${L('その他:', 'Other:')}</span><input type="text" id="popHex" placeholder="#rrggbb" style="width:96px" value="${cur}"><button id="popOk">${L('適用', 'Apply')}</button></div>`;
+  pop.style.display = 'block';
+  const r = anchor.getBoundingClientRect(), ph = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(innerWidth - 300, r.left)) + 'px';
+  pop.style.top = (r.bottom + ph + 8 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - ph - 6)) + 'px';
+}
+function closePicker() { $('pop').style.display = 'none'; popCb = null; }
+function pickerHooks() {
+  const pop = $('pop');
+  pop.addEventListener('click', e => {
+    e.stopPropagation();
+    if (e.target.dataset.c && popCb) popCb(e.target.dataset.c);
+    if (e.target.id === 'popOk') {
+      const v = $('popHex').value.trim(), h = v.startsWith('#') ? v : '#' + v;
+      if (/^#[0-9a-f]{6}$/i.test(h)) popCb(h.toLowerCase()); else $('popHex').style.borderColor = '#ff8a80';
+    }
+  });
+  pop.addEventListener('mouseover', e => { if (e.target.dataset.n) $('popName').textContent = e.target.dataset.n === e.target.dataset.c ? e.target.dataset.c : `${e.target.dataset.n}  ${e.target.dataset.c}`; });
+  pop.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'popHex') $('popOk').click(); });
+  document.addEventListener('click', e => { if (!e.target.closest('.sw, #pop')) closePicker(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePicker(); });
 }
 
 /* ---------- loading, saving and export ---------- */
@@ -1041,13 +884,14 @@ function save() { try { localStorage.setItem(keyOf(), JSON.stringify(S)); } catc
 function restore() {
   S = JSON.parse(JSON.stringify(DEF));
   try { const s = JSON.parse(localStorage.getItem(keyOf()) || 'null'); if (s) Object.assign(S, s); } catch (e) {}
-  if (S.shade === 'auto') S.shade = 'flat';  // layouts saved before the matte default
+  // settings of the outlined-shape style, which was removed, are dropped from older layouts
+  for (const k of ['sigma', 'shade', 'outl', 'style', 'tail']) delete S[k];
 }
 
 async function open(src, name) {
   try {
     const m = await readStructure(src, name);
-    M = m; silCache.clear(); maskCache.clear(); restore();
+    M = m; restore();
     $('name').textContent = name; $('empty').hidden = true;
     panel(); draw();
   } catch (e) { console.error(e); status(L('読み込めませんでした: ', 'Could not load: ') + (e.message || e), true); }
@@ -1096,6 +940,7 @@ const view = $('view');
 view.addEventListener('dragover', e => e.preventDefault());
 view.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) open(f, f.name.replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '')); });
 window.addEventListener('resize', () => { if (!$('prev').hidden) preview(); });
+pickerHooks();
 texts(); panel();
 const q = new URLSearchParams(location.search).get('pdb');
 if (q) { $('pdbId').value = q; loadId(); }
