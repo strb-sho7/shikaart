@@ -15,7 +15,7 @@ in the Methods.
 - **Input**: a PDB ID (fetched from RCSB) or a structure file (PDB, mmCIF, BinaryCIF; drag and drop works).
   Proteins and nucleic acids are drawn as shapes; cofactors, ligands and ions as marks.
 - **Proteins as outlined shapes or as beads**: beads are one flat disc per Cα, all chains sorted by depth, with no
-  outline (size adjustable); the abstraction settings below apply to the shapes.
+  outline (size adjustable), and they can be joined softly to their neighbours (the joins slider); the abstraction settings below apply to the shapes.
 - **Abstraction slider** (σ, 1–12 Å) with three presets:
   - ① Blob — close to the molecular surface,
   - ③ Illustration — smooth shapes,

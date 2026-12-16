@@ -81,7 +81,7 @@ function status(msg, err) { const s = $('status'); s.textContent = msg; s.classN
    M: the molecule as read (chains with atoms, CA traces, nucleotides; derived duplex axes).
    S: the settings of the figure, saved per structure name. */
 let M = null;
-const DEF = { sigma: 1.2, shade: 'flat', outl: 'sil', style: 'shape', beadR: 3.5, tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
+const DEF = { sigma: 1.2, shade: 'flat', outl: 'sil', style: 'shape', beadR: 3.5, beadSoft: 0, tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
   side: true, labels: true, fs: 5.5, lw: 0.8, R: null, ch: {}, lab: {},
   hetShow: true, hetR: 2.2, hetLab: false, het: {} };
 let S = JSON.parse(JSON.stringify(DEF));
@@ -552,8 +552,11 @@ function panelSVG(R, tag, ox) {
       /* One flat disc per CA, all chains sorted together by depth: the look of the preview drawn while
          turning, which reads well as it is (no outline, no blur). */
       let n = 0, cx = 0, cy = 0;
-      for (const r of c.res) if (r.at.CA) { const q = pr(...r.at.CA); items.push({ k: 'bead', z: q[2], c, p: q }); cx += q[0]; cy += q[1]; n++; }
+      const Q = [];
+      for (const r of c.res) if (r.at.CA) { const q = pr(...r.at.CA); Q.push(q); cx += q[0]; cy += q[1]; n++; }
       if (n) beadLab.push({ c, cx: cx / n, cy: cy / n });
+      if (S.beadSoft > 0) items.push(...softBeads(c, Q));
+      else for (const q of Q) items.push({ k: 'bead', z: q[2], c, p: q });
       continue;
     }
     const trimmed = ts.blob < 1 && c.coreIdx;
@@ -620,7 +623,7 @@ function panelSVG(R, tag, ox) {
   for (const it of list) {
     if (it.k === 'bead') {
       if (bg !== it.c) { bClose(); bg = it.c; out.push(`<g id="${tag}_${esc(it.c.id)}_${(bn[it.c.id] = (bn[it.c.id] || 0) + 1)}" fill="${chainCol(it.c)}">`); }
-      out.push(`<circle cx="${f1(it.p[0])}" cy="${f1(-it.p[1])}" r="${f1(S.beadR)}"/>`);
+      out.push(it.d ? `<path d="${it.d}"/>` : `<circle cx="${f1(it.p[0])}" cy="${f1(-it.p[1])}" r="${f1(S.beadR)}"/>`);
       continue;
     }
     bClose();
@@ -655,6 +658,36 @@ function panelSVG(R, tag, ox) {
   return { svg: `<g id="${tag}" transform="translate(${f1(ox - box.x0)},${f1(box.y1)})">${out.join('')}${marks}<g id="${tag}_labels">${labels.join('')}</g></g>`, w, h };
 }
 const chainCol = c => (S.ch[c.id] && S.ch[c.id].col) || c.col;
+
+/* Beads joined softly: the chain is cut into pieces of a few residues; each piece is the outline of a
+   blobby field (one Gaussian per CA) around its beads and two neighbours on each side, so the pieces
+   overlap and, drawn without an outline in one colour, show no seams. The pieces keep their own depth,
+   so chains still pass in front of and behind one another as with the plain beads. The level is set so
+   that a bead on its own keeps the radius beadR; the width w (the softness) decides how far the necks
+   between beads fill in. */
+const PIECE = 6;
+function softBeads(c, Q) {
+  const R = S.beadR, w = Math.max(0.8, S.beadSoft), lev = Math.exp(-R * R / (2 * w * w)), out = [];
+  const reach = Math.sqrt(2 * w * w * Math.log(1 / (lev * 0.02)));  // where a bead adds under 2% of the level
+  const g = Math.max(0.25, Math.min(0.6, R / 8));
+  for (let a = 0; a < Q.length; a += PIECE) {
+    const own = Q.slice(a, a + PIECE), B = Q.slice(Math.max(0, a - 2), Math.min(Q.length, a + PIECE + 2));
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const [x, y] of B) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    x0 -= reach; y0 -= reach; x1 += reach; y1 += reach;
+    const W = Math.ceil((x1 - x0) / g) + 1, H = Math.ceil((y1 - y0) / g) + 1, f = new Float32Array(W * H), k = 1 / (2 * w * w);
+    for (const [x, y] of B) {
+      const i0 = Math.max(0, Math.floor((x - reach - x0) / g)), i1 = Math.min(W - 1, Math.ceil((x + reach - x0) / g));
+      const j0 = Math.max(0, Math.floor((y - reach - y0) / g)), j1 = Math.min(H - 1, Math.ceil((y + reach - y0) / g));
+      for (let j = j0; j <= j1; j++) { const dy = y0 + j * g - y; for (let i = i0; i <= i1; i++) { const dx = x0 + i * g - x; f[j * W + i] += Math.exp(-(dx * dx + dy * dy) * k); } }
+    }
+    const loops = march(f, W, H, lev).map(l => l.map(([i, j]) => [x0 + i * g, y0 + j * g]))
+      .filter(l => Math.abs(area(l)) > 1)
+      .map(l => { const s = simplify([...fair(l, g), l[0]], 0.12); s.pop(); return s; });
+    out.push({ k: 'bead', z: own.reduce((s, q) => s + q[2], 0) / own.length, c, d: loops.map(closedPath).join('') });
+  }
+  return out;
+}
 
 /* Cofactors, ligands and ions as marks at their projected centres. They are drawn over every shape,
    since most sit buried inside a protein and the figure is about where they are. Each mark is its own
@@ -786,6 +819,8 @@ function panel() {
 <details open><summary>${L('タンパク質の描き方', 'Proteins')}</summary>
   <div class="r"><select id="style"><option value="shape">${L('輪郭（形）', 'Outlined shapes')}</option><option value="beads">${L('玉（Cα）', 'Beads (Cα)')}</option></select></div>
   <div class="r" id="rBead"><span class="l">${L('玉の大きさ', 'Bead size')} <b id="beadRV"></b> Å</span><input id="beadR" type="range" min="2" max="6" step="0.1"></div>
+  <div class="r" id="rSoft"><span class="l">${L('つなぎ', 'Joins')} <b id="beadSoftV"></b></span><input id="beadSoft" type="range" min="0" max="4" step="0.1"></div>
+  <p class="hint" id="hSoft">${L('0 で玉のまま。上げるほど隣の玉となめらかにつながります。', '0: plain beads. Higher: neighbouring beads join smoothly.')}</p>
 </details>
 <details open id="secAbs"><summary>${L('抽象度', 'Abstraction')}</summary>
   <div class="r presets">${PRESETS.map(([s, t]) => `<button data-sig="${s}">${t}</button>`).join('')}</div>
@@ -833,7 +868,7 @@ function panel() {
     const e = $(id); if (e.type === 'checkbox') e.checked = S[k]; else e.value = S[k];
     e.addEventListener(e.type === 'range' ? 'input' : 'change', () => { S[k] = e.type === 'checkbox' ? e.checked : conv(e.value); sync(); draw(); });
   };
-  bind('sig', 'sigma', Number); bind('shade', 'shade'); bind('style', 'style'); bind('beadR', 'beadR', Number); bind('outl', 'outl'); bind('tail', 'tail'); bind('lw', 'lw', Number);
+  bind('sig', 'sigma', Number); bind('shade', 'shade'); bind('style', 'style'); bind('beadR', 'beadR', Number); bind('beadSoft', 'beadSoft', Number); bind('outl', 'outl'); bind('tail', 'tail'); bind('lw', 'lw', Number);
   bind('sideOn', 'side'); bind('dnaShow', 'dnaShow'); bind('dnaCol', 'dnaCol'); bind('dnaA', 'dnaA', Number); bind('dnaW', 'dnaW', Number);
   bind('dnaSty', 'dnaSty'); bind('bbW', 'bbW', Number);
   bind('labels', 'labels'); bind('fs', 'fs', Number);
@@ -864,7 +899,8 @@ function sync() {
   $('bbWV').textContent = S.bbW.toFixed(1);
   $('rDnaW').hidden = S.dnaSty !== 'tube'; $('rBbW').hidden = S.dnaSty === 'tube';
   $('beadRV').textContent = S.beadR.toFixed(1);
-  $('rBead').hidden = S.style !== 'beads'; $('secAbs').hidden = S.style === 'beads';
+  $('rBead').hidden = $('rSoft').hidden = $('hSoft').hidden = S.style !== 'beads';
+  $('beadSoftV').textContent = S.beadSoft > 0 ? S.beadSoft.toFixed(1) + ' Å' : L('なし', 'off'); $('secAbs').hidden = S.style === 'beads';
   if ($('hetRV')) $('hetRV').textContent = S.hetR.toFixed(1);
   document.querySelectorAll('[data-sig]').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.sig - S.sigma) < 0.05));
 }
