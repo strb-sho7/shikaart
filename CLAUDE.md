@@ -62,7 +62,7 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
   disc's edge (or the soft piece's own spline) in 0.12 Å steps and keeps a step where the disc is on top just inside (`top`: last-drawn
   shape at a point, through a 4 Å grid; opaque DNA counts) and nothing or another colour just outside; kept runs are drawn as arcs (or
   polylines) on top of everything but see-through DNA, one path `<tag>_<chain>_line` per chain in `<tag>_outlines`. Runs under
-  `MIN_EDGE` (1 Å) between chains are dropped (dots), but not against the background (the outer outline between two beads).
+  `MIN_EDGE` (1 Å) between chains are dropped (dots), but not against the background (the outer outline between two beads) or against DNA (`seen` gives 3; DNA counts in `top` along its strokes with the width drawn, edge included, so protein lines meet the DNA's edge).
   Stroking each run under its fills was tried: lines between runs of one chain.
 - Cofactor marks: `hetMarks` (called at the end of `panelSVG`, drawn over every shape; groups `<tag>_ligands` →
   `<tag>_lig_<rn>` → one circle per residue). Per kind `S.het[rn]` {hide, col, label}; `HET_NOISE` kinds start hidden

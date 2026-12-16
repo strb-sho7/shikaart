@@ -595,10 +595,11 @@ function colourEdges(list, tag, cuts = []) {
       const sh = { n, c: it.c, col: chainCol(it.c), cx, cy, r, has: (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r2 };
       shapes.push(sh); put(sh, cx - r, cy - r, cx + r, cy + r);
     } else if (it.k === 'dna' && S.dnaA >= 1) {
-      // DNA hides what lies under it; the edge stroke drawn round each piece is counted in
-      const hw = it.w / 2 + S.lw;
-      for (let a = 0; a + 1 < it.fill.length; a++) {
-        const [ax, ay] = it.fill[a], [bx, by] = it.fill[a + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+      // DNA hides what lies under it, out to the edge stroke drawn round each piece (along seg, as wide as panelSVG
+      // draws it: lw each side of a strand, half that for a rung). A wider guess cut protein lines short of the DNA.
+      const hw = (it.w + (it.col ? 1 : 2) * S.lw) / 2;
+      for (let a = 0; a + 1 < it.seg.length; a++) {
+        const [ax, ay] = it.seg[a], [bx, by] = it.seg[a + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
         const sh = { n, col: 'dna', has: (x, y) => { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)); return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 <= hw * hw; } };
         put(sh, Math.min(ax, bx) - hw, Math.min(ay, by) - hw, Math.max(ax, bx) + hw, Math.max(ay, by) + hw);
       }
@@ -630,11 +631,12 @@ function colourEdges(list, tag, cuts = []) {
     if (top(x - nx * eps, y - ny * eps) !== sh) return false;
     const ox = x + nx * eps, oy = y + ny * eps, o = top(ox, oy);
     if (!o) return enclosed(ox, oy) ? 0 : 2;
-    return o.col !== sh.col ? 1 : 0;  // 2: against the background
+    return o.col === 'dna' ? 3 : o.col !== sh.col ? 1 : 0;  // 2: against the background, 3: against DNA
   };
   // a short stretch against the background is part of the outer outline (a bead between two others);
   // only short ones between chains are dropped
-  const sliverOk = (keep, a, b) => { for (let t = a; t <= b; t++) if (keep[t % keep.length] === 2) return true; return false; };
+  // (and short ones against DNA: with a thick line, a bead peeking out beside a strand left a notch)
+  const sliverOk = (keep, a, b) => { for (let t = a; t <= b; t++) if (keep[t % keep.length] >= 2) return true; return false; };
   // runs of kept steps round a closed edge; a lone step in or out is noise
   const runs = keep => {
     const N = keep.length, k2 = keep.map((v, a) => !keep[(a - 1 + N) % N] === !keep[(a + 1) % N] ? !!keep[(a + 1) % N] : !!v);
