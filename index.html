@@ -81,7 +81,7 @@ function status(msg, err) { const s = $('status'); s.textContent = msg; s.classN
    M: the molecule as read (chains with atoms, CA traces, nucleotides; derived duplex axes).
    S: the settings of the figure, saved per structure name. */
 let M = null;
-const DEF = { sigma: 1.2, shade: 'flat', outl: 'sil', style: 'shape', beadR: 3.5, beadSoft: 0, tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
+const DEF = { sigma: 1.2, shade: 'flat', outl: 'sil', style: 'beads', beadR: 3.5, beadSoft: 0, tail: 'auto', dnaShow: true, dnaA: 1, dnaCol: '#d8d3cc', dnaW: 20, dnaSty: 'helix', bbW: 3.6,
   side: true, labels: true, fs: 5.5, lw: 0.8, R: null, ch: {}, lab: {},
   hetShow: true, hetR: 2.2, hetLab: false, het: {} };
 let S = JSON.parse(JSON.stringify(DEF));
@@ -817,7 +817,7 @@ function panel() {
   for (const c of M.prot) { if (!ent.has(c.ent)) ent.set(c.ent, []); ent.get(c.ent).push(c); }
   sd.innerHTML = `
 <details open><summary>${L('タンパク質の描き方', 'Proteins')}</summary>
-  <div class="r"><select id="style"><option value="shape">${L('輪郭（形）', 'Outlined shapes')}</option><option value="beads">${L('玉（Cα）', 'Beads (Cα)')}</option></select></div>
+  <div class="r"><select id="style"><option value="beads">${L('玉（Cα）', 'Beads (Cα)')}</option><option value="shape">${L('輪郭（形）', 'Outlined shapes')}</option></select></div>
   <div class="r" id="rBead"><span class="l">${L('玉の大きさ', 'Bead size')} <b id="beadRV"></b> Å</span><input id="beadR" type="range" min="2" max="6" step="0.1"></div>
   <div class="r" id="rSoft"><span class="l">${L('つなぎ', 'Joins')} <b id="beadSoftV"></b></span><input id="beadSoft" type="range" min="0" max="4" step="0.1"></div>
   <p class="hint" id="hSoft">${L('0 で玉のまま。上げるほど隣の玉となめらかにつながります。', '0: plain beads. Higher: neighbouring beads join smoothly.')}</p>

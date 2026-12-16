@@ -59,7 +59,7 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 - Drawing: `panelSVG` (painter's order by mean depth: chains, tails just under their own chain, DNA in pieces of
   4 points whose fills overlap so the joints do not show); see-through DNA (`S.dnaA < 1`) is one group drawn last.
   `svgText` puts the front view and, if `S.side`, the view turned 90° (`sideOf`) side by side. Units are Å.
-- Beads (`S.style` 'beads', `S.beadR`): one flat disc per CA instead of the outline, every chain's discs sorted
+- Beads (`S.style` 'beads', the default since the owner preferred it; `S.beadR`): one flat disc per CA instead of the outline, every chain's discs sorted
   together by depth (the look of the turning preview, which the owner liked); runs of one chain share a group
   `<tag>_<chain>_<k>` carrying the fill. `S.beadSoft` > 0 (つなぎ, Å) joins them softly: `softBeads` cuts a chain
   into pieces of `PIECE` CA, each the outline of a sum of Gaussians (width = softness) over its beads and two neighbours
