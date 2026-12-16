@@ -13,20 +13,25 @@ in the Methods.
 ## Features
 
 - **Input**: a PDB ID (fetched from RCSB) or a structure file (PDB, mmCIF, BinaryCIF; drag and drop works).
-  Proteins and nucleic acids are drawn; ligands and ions are not yet.
+  Proteins and nucleic acids are drawn as shapes; cofactors, ligands and ions as marks.
 - **Abstraction slider** (σ, 1–12 Å) with three presets:
   - ① Blob — close to the molecular surface,
-  - ③ Illustration — smooth shapes with gloss and shade,
+  - ③ Illustration — smooth shapes,
   - ⑤ Schematic — simple blobs.
-  Each chain is one outline: its atoms projected on the screen, blurred by σ, and cut at the level that keeps the
-  area of the chain's real silhouette, so sizes stay true while detail goes.
+  Each chain is one outline: its silhouette on the screen (atoms as discs, holes filled), blurred by σ, and cut at the
+  level that keeps the silhouette's area, so sizes stay true while detail goes. Fills are matte by default; gloss and
+  shade can be switched on, and the older outline from the atom density can still be chosen.
 - **Tails**: flexible terminal tails are part of the blob at ①, become lines (cross-fading at σ 2–3 Å) that get
   thinner and fainter, and disappear at ⑤. They can also be fixed as blob, lines or hidden.
-- **DNA / RNA** as a tube along the helix axis (base pairs found from the coordinates), with colour, width and
+- **DNA / RNA** as a double helix (each strand a line through its phosphates, one rung per base pair, a short
+  stub for each unpaired base), or as a tube along the helix axis (base pairs found from the coordinates), with colour, width and
   opacity; unpaired stretches as a thinner tube.
 - **Colours**: copies of one molecule share a hue, the first darker and the last lighter; each chain can be
   recoloured, hidden and renamed.
 - **View**: drag the drawing to turn it, or use the 15° and 90° buttons; a second view turned 90° can be placed beside it.
+- **Cofactors, ligands and ions**: a mark at the centre of each one, drawn over the shapes, with colour, size,
+  name and visibility per kind (buffer components such as glycerol and sulfate start hidden). In the SVG each kind
+  and each mark is a named group, so marks can be replaced by symbols by hand.
 - **Labels** can be dragged.
 - **Export**: SVG (one named path per chain, named groups for tails and DNA, for finishing in Illustrator or
   Inkscape) and PNG (12 px per Å).

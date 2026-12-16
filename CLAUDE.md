@@ -38,23 +38,31 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 
 - State: `M` (the molecule as read), `S` (settings; saved per structure name in localStorage
   `shikaart_layout:<name>`). Defaults in `DEF`.
-- Reading: `readStructure` (NGL `autoLoad`, model 1, protein and nucleic-acid heavy atoms; ligands and ions are left
-  out for now). Copies of one molecule (`same`: ≥ 90 % identical residue names at shared residue numbers) share a
+- Reading: `readStructure` (NGL `autoLoad`, model 1, protein and nucleic-acid heavy atoms; other residues but water
+  become `M.hets`, one per residue with its centre `x` and id `<rn>_<chain><resno>`, kinds in `M.hetKinds`). Copies of one molecule (`same`: ≥ 90 % identical residue names at shared residue numbers) share a
   hue from `HUES`; the first copy is darker, the last lighter. Default view `R0`: down the shortest principal axis,
   always right-handed (never a mirror image).
 - Tails: `findCores` — the core of a chain is one continuous stretch that starts and ends with 10 crowded residues
   (CA with ≥ 14 CA neighbours within 12 Å, majority over 7). What lies beyond it at each end is a tail.
 - Nucleic acids: `findDuplexes` — pairs by purine N1–pyrimidine N3 < 3.4 Å; the axis runs through paired C1′
   midpoints averaged over 11 bp; gaps of up to 3 nt do not break a helix. Unpaired stretches: thin tube.
-- Outlines: `chainShape` — projected atoms are splatted on a grid (`box.g`, coarser for larger σ), blurred
-  (`blur`), and cut by `march` (marching squares) at the level that keeps the area of the chain's real silhouette
-  (`silhouetteArea`: 2.4 Å discs, holes filled). Then `simplify` and `closedPath` (Catmull-Rom → Béziers).
+  These axes are the "tube" style (`S.dnaSty`); the default 'helix' draws `m.strands` (a line through the P atoms,
+  split at breaks > 9 Å, Catmull-Rom in 3D, pieces of one nucleotide, width `S.bbW`), `m.rungs` (C4′–C4′ per base pair)
+  and `m.stubs` (C4′ → base-ring centre of unpaired nucleotides). SVG ids `<tag>_DNA_<chain>_<k>_<n>`, `<tag>_bp_<n>`.
+- Outlines: `chainShape` — by default (`S.outl` 'sil') the chain's solid silhouette (`solidMask`: 2.4 Å discs on the
+  frame's grid, holes filled, cached in `maskCache`; `poolMask` to the coarser grid) is blurred; the old way ('dens')
+  splats the projected atoms (`box.g`, coarser for larger σ) and blurs them (`blur`); either is cut by `march` (marching squares) at the level that keeps the area of the chain's real silhouette
+  (`silhouetteArea`: 2.4 Å discs, holes filled). Then `fair` (Taubin smoothing), `simplify` and `closedPath` (Catmull-Rom → Béziers).
 - Abstraction: one value `S.sigma` (1–12 Å). Presets ① 1.2, ③ 5, ⑤ 10 Å (`PRESETS`). `tailStage` maps σ to the
   tail look in "auto": blob (< 2), cross-fade (2–3; the full shape fades under the trimmed one), lines that get
-  thinner and fainter (3–10), none (≥ 10). `shadeOn`: the SVG filter `#soft` (specular light + inner shade).
+  thinner and fainter (3–10), none (≥ 10). `shadeOn`: the SVG filter `#soft` (specular light + inner shade), only when `S.shade` is 'soft';
+  matte is the default (the owner found the relief fake; old 'auto' layouts are read as 'flat').
 - Drawing: `panelSVG` (painter's order by mean depth: chains, tails just under their own chain, DNA in pieces of
   4 points whose fills overlap so the joints do not show); see-through DNA (`S.dnaA < 1`) is one group drawn last.
   `svgText` puts the front view and, if `S.side`, the view turned 90° (`sideOf`) side by side. Units are Å.
+- Cofactor marks: `hetMarks` (called at the end of `panelSVG`, drawn over every shape; groups `<tag>_ligands` →
+  `<tag>_lig_<rn>` → one circle per residue). Per kind `S.het[rn]` {hide, col, label}; `HET_NOISE` kinds start hidden
+  (`hetOn`); `S.hetShow`, `S.hetR` (radius, Å), `S.hetLab` (names, label keys `<tag>:h:<id>`). Symbol sets are not done.
 - View and labels: `turn` (rotation about a screen axis), `hookSvg` (drag the drawing to turn it, with a CA preview
   on `#prev`; drag a label to move it, offsets in `S.lab`).
 - Panel: `panel()`; export: `exportSvg`, `exportPng` (3× the nominal size, 12 px/Å).
@@ -82,7 +90,7 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 
 - Take the view from ShikaMol (the orientation set there), and a "ShikaArt" button in ShikaMol.
 - Domains instead of whole chains (ranges set by hand or from ShikaMol), and tail ranges set by residue numbers.
-- Ligands, ions and cofactors; marks for damaged nucleotides; arrows and text for mechanism panels.
+- Symbol sets for the cofactor marks (cube, diamond, hexagons …; user SVGs); marks for damaged nucleotides; arrows and text for mechanism panels.
 - Several states side by side (storyboard), from superposed structures.
 - A better depth order where chains interleave (split chains, or clip where they cross).
 - Licence: not chosen yet; ask the owner.
