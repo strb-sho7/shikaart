@@ -51,7 +51,7 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 - Drawing: `panelSVG` (painter's order by mean depth: beads, DNA in pieces of
   4 points whose fills overlap so the joints do not show); see-through DNA (`S.dnaA < 1`) keeps its depth: DNA pieces go in groups `<tag>_DNA[_n]` carrying the opacity, a piece joining the last
   group when no bead drawn since touches it on the page; outlines are cut into `<tag>_outlines[_n]` placed under each group (`colourEdges(list, tag, cuts)`).
-  Outline colour `S.lineCol` one (default) | chain (each colour darkened); one = (`LINE_ONE`, dark grey), through `edgeCol`. Pinholes of background shut in within `HOLE` 4 Å count as inside (`enclosed`).
+  Outline colour `S.lineCol` one (default) | chain (each colour darkened); one = (`LINE_ONE`, dark grey), through `edgeCol`. The DNA's edge follows `S.lw` too: an under-stroke `w + 2·lw` for strands, `w + lw` for rungs, none at 0. Pinholes of background shut in within `HOLE` 4 Å count as inside (`enclosed`).
   `svgText` puts the front view and, if `S.side`, the view turned 90° (`sideOf`) side by side. Units are Å.
 - Beads (the only style: the outlined-shape style, with σ, tails and shading, was removed when the owner found the beads enough;
   `restore` drops its old settings; `S.beadR`): one flat disc per CA, every chain's discs sorted
