@@ -63,7 +63,7 @@ aside .tabs button.on { background: var(--line); color: inherit; font-weight: 60
 </head>
 <body>
 <header>
-  <h1><img src="icon-192.png" alt="" width="22" height="22" style="vertical-align:-5px;margin-right:6px">ShikaArt</h1>
+  <h1><a id="ghLink" href="https://github.com/strb-sho7/shikaart" target="_blank" rel="noopener"><img src="icon-192.png" alt="" width="22" height="22" style="vertical-align:-5px;margin-right:6px"></a>ShikaArt</h1>
   <input id="pdbId" type="text" size="6" placeholder="PDB ID">
   <button id="bLoad" class="pri"></button>
   <button id="bFile"></button>
@@ -987,6 +987,7 @@ function texts() {
   $('bLoad').textContent = L('読み込む', 'Load');
   $('bFile').textContent = L('ファイルを開く', 'Open file');
   $('b3d').textContent = L('3D を ShikaMol で見る', '3D in ShikaMol');
+  $('ghLink').title = L('GitHub のページを別のタブで開く（説明とソースコード）', 'Opens the GitHub page in a new tab (description and source code)');
   $('bSvg').textContent = 'SVG'; $('bPng').textContent = 'PNG';
   $('bLang').textContent = EN ? '日本語' : 'English';
   $('empty').textContent = L('構造を読み込むと、ここに模式図が描かれます。', 'Load a structure to draw its schematic here.');
