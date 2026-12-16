@@ -25,7 +25,7 @@ button.on { border-color: var(--acc); background: #5aa9ff26; }
 button:disabled { opacity: .5; cursor: default; }
 select, input[type=text], input[type=number] { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; }
 input[type=checkbox], input[type=range] { accent-color: var(--acc); }
-button.sw { width: 30px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; flex: none; }
+button.sw { width: 34px; height: 22px; padding: 0; border: 1px solid #ffffff66; border-radius: 4px; flex: none; }  /* a light edge, so a pale colour still reads as a button on the dark panel */
 #pop { position: fixed; z-index: 60; display: none; background: #1c1f26; border: 1px solid #3a4352; border-radius: 10px; padding: 10px; box-shadow: 0 10px 30px #000a; width: 292px; }
 #pop .grid { display: grid; grid-template-columns: repeat(8, 30px); gap: 4px; }
 #pop .c { width: 30px; height: 30px; border-radius: 5px; border: 2px solid transparent; cursor: pointer; padding: 0; }
@@ -39,9 +39,11 @@ aside .glob { border-bottom: 1px solid var(--line); padding: 4px 0 8px; }
 aside .gh { font-weight: 600; margin: 2px 0 4px; }
 aside .sub { color: var(--sub); margin: 6px 0 0; }
 aside .glob button { padding: 4px 8px; }
-aside .tabs { display: flex; gap: 2px; margin: 10px 0 6px; border-bottom: 1px solid var(--line); }
-aside .tabs button { flex: 1; border: 0; border-radius: 6px 6px 0 0; background: transparent; color: var(--sub); padding: 6px 4px; }
-aside .tabs button.on { background: var(--line); color: inherit; font-weight: 600; }
+/* the tabs look like buttons, so it is plain where to press; the one open is filled with the accent colour */
+aside .tabs { display: flex; gap: 4px; margin: 12px 0 8px; }
+aside .tabs button { flex: 1; background: #262b34; color: var(--text); padding: 6px 2px; font-size: 13px; white-space: nowrap; border: 1px solid #3a4150; border-radius: 6px; }
+aside .tabs button:hover { border-color: var(--acc); }
+aside .tabs button.on { background: #5aa9ff33; border-color: var(--acc); font-weight: 600; }
 .r { display: flex; align-items: center; gap: 6px; margin: 5px 0; flex-wrap: wrap; }
 .r > span.l { width: 78px; color: var(--sub); flex: none; }
 .r input[type=range] { flex: 1; min-width: 80px; }
@@ -829,7 +831,8 @@ function panel() {
   }).join('')).join('')}</div>
 </div>
 <div class="pane" data-pane="na"${on('na')}>
-  <div class="r"><label><input id="dnaShow" type="checkbox"> ${L('描く', 'Show')}</label><button class="sw" id="dnaCol"></button></div>
+  <div class="r"><span class="l">${L('表示', 'Show')}</span><label><input id="dnaShow" type="checkbox"> ${L('DNA・RNA を描く', 'Draw DNA/RNA')}</label></div>
+  <div class="r"><span class="l">${L('色', 'Colour')}</span><button class="sw" id="dnaCol" title="${L('押すと色を選べます', 'Press to pick a colour')}"></button></div>
   <div class="r"><span class="l">${L('不透明度', 'Opacity')}</span><input id="dnaA" type="range" min="0.1" max="1" step="0.05"></div>
   <div class="r"><span class="l">${L('描き方', 'Style')}</span><select id="dnaSty"><option value="helix">${L('二重らせん', 'Double helix')}</option><option value="tube">${L('筒（らせん軸）', 'Tube (helix axis)')}</option></select></div>
   <div class="r" id="rDnaW"><span class="l">${L('太さ', 'Width')} <b id="dnaWV"></b> Å</span><input id="dnaW" type="range" min="6" max="24" step="1"></div>
@@ -837,7 +840,7 @@ function panel() {
   <p class="hint">${M.axes.length ? L(`二重らせん ${M.axes.length} 本、一本鎖 ${M.singles.length} 本`, `${M.axes.length} duplex(es), ${M.singles.length} single strand(s)`) : L('核酸はありません', 'No nucleic acid')}</p>
 </div>
 <div class="pane" data-pane="het"${on('het')}>
-  ${M.hetKinds.length ? `<div class="r"><label><input id="hetShow" type="checkbox"> ${L('印を描く', 'Show marks')}</label><label><input id="hetLab" type="checkbox"> ${L('名前', 'Names')}</label></div>
+  ${M.hetKinds.length ? `<div class="r"><span class="l">${L('表示', 'Show')}</span><label><input id="hetShow" type="checkbox"> ${L('印を描く', 'Show marks')}</label><label><input id="hetLab" type="checkbox"> ${L('名前', 'Names')}</label></div>
   <div class="r"><span class="l">${L('大きさ', 'Size')} <b id="hetRV"></b> Å</span><input id="hetR" type="range" min="0.8" max="6" step="0.2"></div>
   <p class="hint">${L('座標の中心に印を置きます。緩衝液成分などは最初は隠しています。SVG では種類ごと・一つずつ名前の付いたグループになります。', 'A mark at the centre of each one. Buffer components start hidden. In the SVG, each kind and each mark is a named group.')}</p>
   <div id="hets">${M.hetKinds.map(k => `<div class="c" data-h="${esc(k.rn)}"><input type="checkbox" ${hetOn(k.rn) ? 'checked' : ''}><span class="id">${esc(k.rn)}</span><button class="sw" style="background:${hetCol(k)}"></button><input type="text" value="${esc(hetName(k.rn))}"><span class="n">× ${M.hets.filter(h => h.rn === k.rn).length}</span></div>`).join('')}</div>`
