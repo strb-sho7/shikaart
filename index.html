@@ -955,8 +955,8 @@ async function openStructure(src, name) {
     const m = await readStructure(src, name);
     M = m; M.src = src; restore();
     $('name').textContent = name; $('empty').hidden = true;
-    panel(); draw();
-  } catch (e) { console.error(e); status(L('読み込めませんでした: ', 'Could not load: ') + (e.message || e), true); }
+    panel(); draw(); return true;
+  } catch (e) { console.error(e); status(L('読み込めませんでした: ', 'Could not load: ') + (e.message || e), true); return false; }
 }
 function loadId() {
   const id = $('pdbId').value.trim().toUpperCase();
@@ -1020,6 +1020,32 @@ view.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfe
 window.addEventListener('resize', () => { if (!$('prev').hidden) preview(); });
 pickerHooks();
 texts(); panel();
+/* Opened by ShikaMol's "Schematic in ShikaArt" at #shikamol-art: say when ready, then take the structure, ShikaMol's
+   orientation (rows: right, up, towards the viewer, in the file's frame) and its chain colours and hidden chains. They
+   replace what was saved for this structure here, since the point is to draw what was just set up there. */
+const molOpener = location.hash === '#shikamol-art' ? window.opener : null;
+if (molOpener) {
+  addEventListener('message', async function got(e) {
+    const d = e.data;
+    if (e.origin !== location.origin || e.source !== molOpener || !d || d.type !== 'shikaart-load') return;
+    removeEventListener('message', got);
+    history.replaceState(null, '', location.pathname + location.search);
+    const name = d.pdb || String(d.name || (d.file && d.file.name) || 'structure').replace(/\.(gz)$/i, '').replace(/\.[^.]+$/, '');
+    if (d.pdb) $('pdbId').value = d.pdb;
+    const ok = await openStructure(d.pdb ? `https://files.rcsb.org/download/${d.pdb}.cif` : d.file, name);
+    if (!ok) return;
+    const R = d.R;
+    if (Array.isArray(R) && R.length === 3 && R.every(r => r.length === 3 && r.every(Number.isFinite))) S.R = R;
+    for (const c of d.chains || []) if (M.chains.some(x => x.id === c.id)) {
+      const st = S.ch[c.id] || (S.ch[c.id] = {});
+      if (/^#[0-9a-f]{6}$/i.test(c.col || '')) st.col = c.col;
+      st.hide = !!c.hide;
+    }
+    panel(); draw();
+    setTimeout(() => status(L('ShikaMol の向きと色で描きました', 'Drawn with the orientation and colours from ShikaMol')), 300);
+  });
+  molOpener.postMessage('shikaart-ready', location.origin);
+}
 const q = new URLSearchParams(location.search).get('pdb');
 if (q) { $('pdbId').value = q; loadId(); }
 </script>

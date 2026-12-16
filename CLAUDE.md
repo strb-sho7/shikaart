@@ -75,6 +75,9 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
   listed once; square = chain, band = DNA/RNA, disc = cofactor, each with its edge colour and width in the figure); `svgText` widens the viewBox to hold it wherever it is.
 - "3D in ShikaMol" (`#b3d`): a PDB ID by `?pdb=`; a file (`M.src`, a Blob) through ShikaMol's `#shikaplot-open-structure`
   handshake, as ShikaPlot does. The loader is `openStructure`: a top-level `function open` replaced `window.open`.
+- From ShikaMol ("ShikaArt で模式図にする", ShikaMol's `artSend`): opened at `#shikamol-art` (`molOpener`), posts
+  `shikaart-ready`, gets `{pdb | file, name, R, chains: [{id, col, hide}]}`; `R` replaces `S.R` and the chain colours and hidden
+  chains replace the saved ones (the point is to draw what was set up there). `openStructure` returns whether it loaded.
 - Export: `exportSvg`, `exportPng` (3× the nominal size, 12 px/Å).
 
 ## Testing
@@ -98,7 +101,6 @@ Sections start with `/* ----------` banners: `grep -n "^/\* ----------" index.ht
 
 ## Plans (not started)
 
-- Take the view from ShikaMol (the orientation set there), and a "ShikaArt" button in ShikaMol.
 - Domains instead of whole chains (ranges set by hand or from ShikaMol), and tail ranges set by residue numbers.
 - Symbol sets for the cofactor marks (cube, diamond, hexagons …; user SVGs); marks for damaged nucleotides; arrows and text for mechanism panels.
 - Several states side by side (storyboard), from superposed structures.
