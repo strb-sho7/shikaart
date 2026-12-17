@@ -521,10 +521,12 @@ function panelSVG(R, tag, ox) {
   }
   bClose();
   // outlines go under each see-through DNA group that lies in front of them, so DNA dims them as it dims the fills
-  if (S.lw > 0 && list.some(it => it.k === 'bead')) {
+  // (pinholes between beads are filled under everything, with or without lines)
+  if (list.some(it => it.k === 'bead')) {
     const E = colourEdges(list, tag, cuts);
     out.push(E[cuts.length]);
     for (let g = cuts.length - 1; g >= 0; g--) out.splice(cutAt[g], 0, E[g]);
+    out.unshift(E.holes);
   }
   if (S.labels) for (const b of beadLab) {
     const st = S.ch[b.c.id] || {}, off = S.lab[tag + ':' + b.c.id] || [0, 0];
@@ -584,16 +586,18 @@ function colourEdges(list, tag, cuts = []) {
       if ((P[a][1] > y) !== (P[b][1] > y) && x < P[b][0] + (y - P[b][1]) * (P[a][0] - P[b][0]) / (P[a][1] - P[b][1])) k = !k;
     return k;
   };
+  let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+  const grow = (x0, y0, x1, y1) => { bx0 = Math.min(bx0, x0); by0 = Math.min(by0, y0); bx1 = Math.max(bx1, x1); by1 = Math.max(by1, y1); };
   list.forEach((it, n) => {
     if (it.k === 'bead' && it.loops) {
       const L = it.loops.map(l => spline(l, 0.15)); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
       for (const P of L) for (const [x, y] of P) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
       const sh = { n, c: it.c, col: chainCol(it.c), L, has: (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && inPoly(L, x, y) };
-      shapes.push(sh); put(sh, x0, y0, x1, y1);
+      shapes.push(sh); put(sh, x0, y0, x1, y1); grow(x0, y0, x1, y1);
     } else if (it.k === 'bead') {
       const [cx, cy] = it.p, r = S.beadR, r2 = r * r;
       const sh = { n, c: it.c, col: chainCol(it.c), cx, cy, r, has: (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r2 };
-      shapes.push(sh); put(sh, cx - r, cy - r, cx + r, cy + r);
+      shapes.push(sh); put(sh, cx - r, cy - r, cx + r, cy + r); grow(cx - r, cy - r, cx + r, cy + r);
     } else if (it.k === 'dna' && S.dnaA >= 1) {
       // DNA hides what lies under it, out to the edge stroke drawn round each piece (along seg, as wide as panelSVG
       // draws it: lw each side of a strand, half that for a rung). A wider guess cut protein lines short of the DNA.
@@ -625,12 +629,47 @@ function colourEdges(list, tag, cuts = []) {
     }
     encl.set(key, shut); return shut;
   };
+  // Pinholes counted as inside still showed white, with no line round them. So the background is read on a grid:
+  // each patch of shut-in points cut off from the open background is a hole, filled (under everything) with the colour
+  // that borders it most, and the lines round it follow that colour. A patch that reaches the open background is a notch
+  // of the outer outline and gets its line.
+  const G = 0.5, gx0 = Math.floor(bx0 / G) * G - 2, gy0 = Math.floor(by0 / G) * G - 2;
+  const GW = Math.ceil((bx1 - gx0) / G) + 5, GH = Math.ceil((by1 - gy0) / G) + 5;
+  const st = new Uint8Array(GW * GH), comp = new Int32Array(GW * GH).fill(-1), holes = [];
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    const x = gx0 + i * G, y = gy0 + j * G;
+    st[j * GW + i] = top(x, y) ? 1 : i && j && i < GW - 1 && j < GH - 1 && enclosed(x, y) ? 2 : 0;
+  }
+  for (let s0 = 0; s0 < st.length; s0++) {
+    if (st[s0] !== 2 || comp[s0] >= 0) continue;
+    const h = { cells: [], open: false, votes: new Map() }, q = [s0]; comp[s0] = holes.length; holes.push(h);
+    while (q.length) {
+      const c = q.pop(), i = c % GW, j = (c - i) / GW; h.cells.push(c);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const n = (j + dj) * GW + i + di, v = st[n];
+        if (v === 0) h.open = true;
+        else if (v === 1) { const o = top(gx0 + (i + di) * G, gy0 + (j + dj) * G); h.votes.set(o.col, (h.votes.get(o.col) || 0) + 1); }
+        else if (comp[n] < 0 && (di === 0 || dj === 0)) { comp[n] = comp[s0]; q.push(n); }
+      }
+    }
+    let best = 0; for (const [col, k] of h.votes) if (k > best) { best = k; h.col = col; }
+  }
+  // what lies just outside an edge, when no shape does: the open background (2) or a hole's colour
+  const holeAt = (x, y) => {
+    const i = Math.round((x - gx0) / G), j = Math.round((y - gy0) / G); let h = null;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const n = (j + dj) * GW + i + di;
+      if (st[n] === 0) return 2;
+      if (st[n] === 2) { const e = holes[comp[n]]; if (e.open) return 2; h = e; }
+    }
+    return h ? h.col : enclosed(x, y) ? null : 2;
+  };
   const seen = (sh, x, y, nx, ny) => {
     // nx, ny point away from the shape; checked, since a soft piece's loops may run either way
     if (!sh.has(x - nx * eps, y - ny * eps)) { nx = -nx; ny = -ny; }
     if (top(x - nx * eps, y - ny * eps) !== sh) return false;
     const ox = x + nx * eps, oy = y + ny * eps, o = top(ox, oy);
-    if (!o) return enclosed(ox, oy) ? 0 : 2;
+    if (!o) { const h = holeAt(ox, oy); return h === 2 ? 2 : h == null || h === sh.col ? 0 : h === 'dna' ? 3 : 1; }
     return o.col === 'dna' ? 3 : o.col !== sh.col ? 1 : 0;  // 2: against the background, 3: against DNA
   };
   // a short stretch against the background is part of the outer outline (a bead between two others);
@@ -650,7 +689,16 @@ function colourEdges(list, tag, cuts = []) {
     }
     return out;
   };
-  for (const sh of shapes) {
+  // hole fills: one path per colour, each hole grown by a cell so its edge tucks under the shapes round it
+  const fills = new Map();
+  for (const h of holes) if (!h.open && h.col) (fills.get(h.col) || fills.set(h.col, []).get(h.col)).push(h);
+  const holeSvg = [...fills].map(([col, hs]) => {
+    const f = new Float32Array(GW * GH);
+    for (const h of hs) for (const c of h.cells) { const i = c % GW, j = (c - i) / GW; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) f[(j + dj) * GW + i + di] = 1; }
+    const d = march(f, GW, GH, 0.5).filter(l => l.length > 2).map(l => closedPath(l.map(([i, j]) => [gx0 + i * G, gy0 + j * G]))).join('');
+    return `<path id="${tag}_hole_${col === 'dna' ? 'DNA' : col.replace('#', '')}" d="${d}" fill="${col === 'dna' ? S.dnaCol : col}"/>`;
+  }).join('');
+  for (const sh of S.lw > 0 ? shapes : []) {
     // the group of lines a shape belongs to: before the first see-through DNA group in front of it
     let g = 0; while (g < cuts.length && cuts[g] < sh.n) g++;
     const key = g + '|' + sh.c.id, s = (per.get(key) || per.set(key, { g, c: sh.c, s: [] }).get(key)).s;
@@ -682,7 +730,9 @@ function colourEdges(list, tag, cuts = []) {
   const out = cuts.map(() => []).concat([[]]);
   for (const { g, c, s } of per.values()) if (s.length)
     out[g].push(`<path id="${tag}_${esc(c.id)}_line${g ? '_' + (g + 1) : ''}" d="${s.join('')}" fill="none" stroke="${edgeCol(chainCol(c), 0.45)}" stroke-width="${S.lw}" stroke-linecap="round" stroke-linejoin="round"/>`);
-  return out.map((o, g) => o.length ? `<g id="${tag}_outlines${g ? '_' + (g + 1) : ''}">${o.join('')}</g>` : '');
+  const E = out.map((o, g) => o.length ? `<g id="${tag}_outlines${g ? '_' + (g + 1) : ''}">${o.join('')}</g>` : '');
+  E.holes = holeSvg ? `<g id="${tag}_holes">${holeSvg}</g>` : '';
+  return E;
 }
 function softBeads(c, Q) {
   const R = S.beadR, w = Math.max(0.8, S.beadSoft), lev = Math.exp(-R * R / (2 * w * w)), out = [];
