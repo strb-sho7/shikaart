@@ -785,7 +785,11 @@ function hetMarks(pr, tag, labels) {
 }
 
 // Turn the view 90 degrees about the horizontal screen axis, for the second panel.
-const sideOf = R => [R[0], R[2].map(v => -v), R[1]];
+// the second view is turned 90° about the vertical axis (the front's right side towards the viewer), so it keeps
+// the front's up direction and both views share heights: it stands beside the front at the same level whatever the
+// turn. Turned about the horizontal axis (a view from above), its height changed with every turn and it seemed to
+// wander up and down beside the front.
+const sideOf = R => [R[2].map(v => -v), R[1], R[0]];
 
 function svgText() {
   if (!M) return '';

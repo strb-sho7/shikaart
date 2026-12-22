@@ -25,7 +25,7 @@ in the Methods.
   (greys are skipped when DNA or RNA, drawn in grey, is present), or one hue per molecule with the first copy darker
   and the last lighter; each chain can be recoloured, hidden and renamed, and "Clear own colours" goes back to the palette.
   Colours are picked from the same swatches as in ShikaMol (PyMOL's named colours, recent colours, or a #rrggbb value).
-- **View**: drag the drawing to turn it (it turns like a trackball, Shift + drag turns in the plane of the screen; the preview while turning stays in place and shows the double helix), or use the 15° and 90° buttons; a second view turned 90° can be placed beside it.
+- **View**: drag the drawing to turn it (it turns like a trackball, Shift + drag turns in the plane of the screen; the preview while turning stays in place and shows the double helix), or use the 15° and 90° buttons; a second view turned 90° about the vertical axis (its right side towards you) can be placed beside it, at the same height as the first.
 - **Cofactors, ligands and ions**: a mark at the centre of each one, drawn over the shapes, with colour, size,
   name and visibility per kind (buffer components such as glycerol and sulfate start hidden). In the SVG each kind
   and each mark is a named group, so marks can be replaced by symbols by hand.
